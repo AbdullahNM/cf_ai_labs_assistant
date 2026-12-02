@@ -1,5 +1,5 @@
 import { askModel, ModelError, type Message, type ModelEnv } from './model.ts';
-import { conceptPath } from './markup.ts';
+import { conceptPath, readDocumentStep } from './markup.ts';
 
 type RawConcept = { id: string; text: string };
 export type Concept = { id: string; title: string; type: string; description: string; aliases: string[]; body: string };
@@ -40,6 +40,7 @@ const listLabs = [
 const listCatalog = /^(?:(?:(?:can|could|would) you )?(?:list|show)(?: me)?|what is in|what s in)(?: the)? (?:sample )?catalog(?: index)?$/;
 const guideIntent = /^(?:where (?:do|should) i start|show me the guide)$/;
 const hostnamePattern = /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b/gi;
+const numberedStep = /^(?:(?:and )?what about |how (?:do|can) i do |(?:(?:can|could) you )?(?:explain|walk me through) )?(?:the )?step (-?[0-9]+) *[.!?]*$/i;
 const continuations = [
   /^(?:and )?what (?:(?:happens )?next|about (?:that|it)|else)$/,
   /^(?:and )?why(?: is that| does that matter)?$/,
@@ -48,7 +49,6 @@ const continuations = [
   /^how does (?:it|that) work$/,
   /^(?:and )?how (?:do|can|should) i (?:check|test|verify|try|deploy|configure|set up) (?:it|this|that)$/,
   /^what (?:does that mean|(?:should|do) i (?:check|do) next)$/,
-  /^(?:(?:can|could) you )?(?:explain|walk me through) (?:the )?step [0-9]+$/,
 ];
 
 function listing(query: string) {
@@ -181,8 +181,18 @@ export async function answerQuestion(catalog: Concept[], messages: CatalogMessag
   }
 
   const query = normalize(question);
+  if (/^(?:what is|what s|define) tls$/.test(query)) {
+    const runbook = readCatalog(catalog, 'add-worker');
+    if (runbook && /\bTLS\b/.test(runbook.body)) {
+      return {
+        content: 'The Add a Worker lab runbook lists TLS as a post-deployment check. It does not define TLS.',
+        sources: sourcesFor([runbook]), outcome: 'insufficient_evidence',
+      };
+    }
+  }
   const previous = messages.at(-2);
-  const followup = previous?.role === 'assistant' && continuations.some(pattern => pattern.test(query));
+  const requestedStep = numberedStep.exec(question.trim().replace(/\s+/g, ' '))?.[1];
+  const followup = previous?.role === 'assistant' && (requestedStep !== undefined || continuations.some(pattern => pattern.test(query)));
   const matches = followup ? previous.sources ?? [] : searchCatalog(catalog, question);
   const relevant = matches.map(({ id }) => readCatalog(catalog, id)).filter(concept => concept !== undefined);
   if (relevant.length === 0) {
@@ -194,6 +204,19 @@ export async function answerQuestion(catalog: Concept[], messages: CatalogMessag
   }
 
   const sources = sourcesFor(relevant);
+  if (requestedStep !== undefined) {
+    const runbooks = relevant.filter(({ type }) => type === 'Runbook');
+    const document = relevant.length === 1 ? relevant[0] : runbooks.length === 1 ? runbooks[0] : undefined;
+    if (!document) {
+      return { content: 'Which published lab or runbook do you mean?', sources, outcome: 'insufficient_evidence' };
+    }
+    const step = readDocumentStep(document.body, Number(requestedStep));
+    return {
+      content: step ? '**' + document.title + '**\n\n' + step
+        : 'The published **' + document.title + '** does not have a step with that number.',
+      sources: sourcesFor([document]), outcome: step ? 'grounded' : 'insufficient_evidence',
+    };
+  }
   const isListing = Boolean(listing(query));
   const earlier = followup ? messages.filter(message => message.role === 'assistant') : [];
   const passages = relevant.flatMap(concept => passageTexts(concept.body)

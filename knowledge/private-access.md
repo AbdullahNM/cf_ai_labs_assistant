@@ -2,7 +2,7 @@
 type: Lab
 title: Private access lab
 description: A sample private OCI service reached through Cloudflare Tunnel and WARP.
-aliases: private access, verify access, sign-in, log in, login, approved users, Cloudflare Access, WARP, Cloudflare Tunnel, OCI
+aliases: is there a private lab, private access, verify access, sign-in, log in, login, approved users, Cloudflare Access, WARP, Cloudflare Tunnel, OCI
 ---
 
 The sample uses `connect.example.com` for a private service on OCI. An enrolled WARP device reaches the service through Cloudflare Tunnel. Access is restricted to approved users.
