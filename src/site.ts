@@ -1,5 +1,6 @@
 import shell from './page.html?raw';
 import type { Concept } from './catalog.ts';
+import { accessPathGraph, accessPathHref, renderAccessPath } from './flow.ts';
 import { conceptPath, escapeHtml, renderMarkdown, splitDocument } from './markup.ts';
 import type { DnsRecord } from './private-dns.ts';
 
@@ -93,10 +94,25 @@ export function documentPage(concept: Concept, showPrivateDns = false) {
         <h2 id="steps-title">${guide ? 'Where to start' : 'Steps'}</h2>
         <div class="prose">${renderMarkdown(steps, true)}</div>
       </section>
+      ${concept.id === 'private-access' ? `<section id="access-path" class="content-section access-path-launch" aria-labelledby="access-path-heading">
+        <h2 id="access-path-heading">Access path</h2>
+        <a class="text-action" href="${accessPathHref}">Explore the access path diagram</a>
+      </section>` : ''}
       ${details ? `<details id="details" class="disclosure">
         <summary>Technical details</summary>
         <div class="prose disclosure-content">${renderMarkdown(details, true)}</div>
       </details>` : ''}
+    </div>`, false, showPrivateDns);
+}
+
+export function accessPathPage(concept: Concept, node: string | null, showPrivateDns = false) {
+  return layout('Access path', '', `
+    <div class="page flow-page">
+      <header class="wrap page-intro">
+        <h1>Access path</h1>
+        <p>${escapeHtml(concept.description)}</p>
+      </header>
+      ${renderAccessPath(accessPathGraph(concept), node)}
     </div>`, false, showPrivateDns);
 }
 

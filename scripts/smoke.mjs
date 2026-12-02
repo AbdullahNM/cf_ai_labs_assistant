@@ -39,11 +39,22 @@ for (const method of ['GET', 'POST']) {
   const privateDns = await fetch(new URL('/private/dns', base), { method, headers: { Origin: base.origin } });
   assert.equal(privateDns.status, 404);
 }
-for (const script of ['chat.js', 'tour.js', 'site.js']) {
+for (const script of ['chat.js', 'tour.js', 'site.js', 'flow.js']) {
   const asset = await fetch(new URL('/' + script, base));
   assert.equal(asset.status, 200);
   assert.match(asset.headers.get('Content-Type'), /javascript/);
 }
+const privateLab = await fetch(new URL('/labs/private-access', base));
+assert.equal(privateLab.status, 200);
+assert.match(await privateLab.text(), /id="access-path"[\s\S]*href="\/access-path"/);
+const flow = await fetch(new URL('/access-path?node=oci-service', base));
+assert.equal(flow.status, 200);
+const flowHtml = await flow.text();
+assert.match(flowHtml, /data-flow-node="oci-service"[^>]+aria-expanded="true"/);
+assert.equal([...flowHtml.matchAll(/aria-expanded="true"/g)].length, 1);
+assert.match(flowHtml, /href="\/labs\/private-access#access-path"/);
+assert.match(flowHtml, /<select id="appearance"/);
+assert.equal([...flowHtml.matchAll(/data-flow-edge-label=/g)].length, 3);
 assert.doesNotMatch(home, /href="\/knowledge\//);
 const unpublishedFixture = await readFile(new URL('../knowledge/unpublished.md', import.meta.url), 'utf8');
 assert.match(unpublishedFixture, /^title: Unpublished catalog fixture$/m);

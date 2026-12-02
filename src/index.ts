@@ -3,11 +3,14 @@ import gettingStarted from '../knowledge/getting-started.md?raw';
 import gossip from '../knowledge/gossip.md?raw';
 import privateAccess from '../knowledge/private-access.md?raw';
 import css from './site.css?raw';
+import flowCss from './flow.css?raw';
+import flowScript from './flow.js?raw';
 import chatScript from './chat.js?raw';
 import tourScript from './tour.js?raw';
 import siteScript from './site.js?raw';
 import { getPrivateDnsConfig, handlePrivateDns, isPrivateDnsOwner, type PrivateDnsEnv } from './private-dns.ts';
-import { assistantPage, catalogPage, documentPage, privateDnsPage, tourPage } from './site.ts';
+import { accessPathHref } from './flow.ts';
+import { accessPathPage, assistantPage, catalogPage, documentPage, privateDnsPage, tourPage } from './site.ts';
 import { conceptPath, renderMarkdown } from './markup.ts';
 import { DurableObject } from 'cloudflare:workers';
 import { answerQuestion, parseCatalog, readCatalog, type Source } from './catalog.ts';
@@ -162,7 +165,15 @@ export default {
         if (url.pathname === '/tour') return html(tourPage(showPrivateDns));
         return html(catalogPage(catalog, showPrivateDns));
       }
-      if (url.pathname === '/site.css') return new Response(css, { headers: { ...headers, 'Content-Type': 'text/css; charset=utf-8' } });
+      if (url.pathname === accessPathHref) {
+        const concept = readCatalog(catalog, 'private-access');
+        if (concept) {
+          const showPrivateDns = await isPrivateDnsOwner(request, getPrivateDnsConfig(env));
+          return html(accessPathPage(concept, url.searchParams.get('node'), showPrivateDns));
+        }
+      }
+      if (url.pathname === '/site.css') return new Response(css + '\n' + flowCss, { headers: { ...headers, 'Content-Type': 'text/css; charset=utf-8' } });
+      if (url.pathname === '/flow.js') return new Response(flowScript, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
       if (url.pathname === '/chat.js') return new Response(chatScript, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
       if (url.pathname === '/tour.js') return new Response(tourScript, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
       if (url.pathname === '/site.js') return new Response(siteScript, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
