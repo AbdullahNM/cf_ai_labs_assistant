@@ -1,5 +1,6 @@
 ﻿import shell from './page.html?raw';
 import type { Concept } from './catalog.ts';
+import { accessPathGraph, accessPathHref, renderAccessPath } from './flow.ts';
 import { conceptPath, escapeHtml, renderMarkdown } from './markup.ts';
 import type { DnsRecord } from './private-dns.ts';
 
@@ -69,17 +70,31 @@ export function documentPage(concept: Concept, showPrivateDns = false) {
     links.push('<li><a href="#' + id + '">' + heading.replace(/<[^>]+>/g, '') + '</a></li>');
     return '<h2 id="' + id + '">' + heading + '</h2>';
   });
+  const accessPath = concept.id === 'private-access' ? `<section id="access-path" aria-labelledby="access-path-heading">
+    <h2 id="access-path-heading">Access path</h2><p><a href="${accessPathHref}">Explore the access path diagram</a></p>
+  </section>` : '';
   return layout(concept.title, guide ? '/guide' : '', `
     <header class="doc-header"><div class="wrap">
       <div class="crumb"><a href="/">Lab catalog</a><span aria-hidden="true"> / </span>${escapeHtml(concept.type)}</div>
       <h1>${title}</h1><p>${escapeHtml(concept.description)}</p>
     </div></header>
-    <div class="doc-grid wrap"><article aria-label="${title}" class="document prose">${body}</article>
+    <div class="doc-grid wrap"><article aria-label="${title}" class="document prose">${body}${accessPath}</article>
       <aside class="doc-aside" aria-label="Page navigation">
         ${links.length ? '<nav class="contents" aria-label="On this page"><h2>On this page</h2><ul>' + links.join('') + '</ul></nav>' : ''}
         <a class="aside-action" href="/assistant?ask=${escapeHtml(question)}" data-chat-open>${icon('chat')} Ask about this page</a>
         ${guide ? '<a class="aside-action" href="/?tour=1">Take the catalog tour ' + icon('arrow') + '</a>' : ''}
       </aside>
+    </div>`, false, showPrivateDns);
+}
+
+export function accessPathPage(concept: Concept, node: string | null, showPrivateDns = false) {
+  return layout('Access path', '', `
+    <div class="flow-page">
+      <header class="wrap">
+        <h1>Access path</h1>
+        <p class="flow-intro">${escapeHtml(concept.description)}</p>
+      </header>
+      ${renderAccessPath(accessPathGraph(concept), node)}
     </div>`, false, showPrivateDns);
 }
 
