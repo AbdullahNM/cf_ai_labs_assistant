@@ -20,7 +20,12 @@ flowchart LR
 
 ## Run locally
 
-Use Node 22.23.1 or a supported version listed in package.json.
+Use Node 22.23.1 or a supported version listed in `package.json`. This project requires npm 11.21.3 or a newer npm 11 release. If your Node installation bundles an older npm, update it once for that Node installation and confirm the version before installing project dependencies.
+
+```sh
+npm install --global npm@11.21.3 --ignore-scripts
+npm --version
+```
 
 ```sh
 npm ci
@@ -37,6 +42,12 @@ npm run smoke
 ```
 
 Run the smoke check with the mock dev server running. Pass a different origin to smoke if you changed the port. The dev terminal emits JSON lines for chat completion and failures, including the model, duration and any upstream HTTP status. Requests and responses are excluded from these logs.
+
+### Dependency install policy
+
+When npm resolves registry versions, it considers releases at least seven days old. If the requested range has no eligible version, wait for the release to age or select an older version that meets the project's needs. npm can reuse versions already pinned in a complete, matching lockfile, including releases newer than seven days. Use `npm ci` for reproducible installs and review lockfile changes when adding or updating dependencies.
+
+npm is configured to disallow resolving dependencies from Git, direct tarball URLs, and local package sources. Install-time scripts require review. The two pinned `workerd` versions are approved to set up and validate native binaries for the local Cloudflare tooling. Scripts are explicitly denied for `fsevents@2.3.3` because its published tarball already includes the macOS binary. Review install hooks before updating a pinned script approval in `package.json`.
 
 ## Enable live inference
 
