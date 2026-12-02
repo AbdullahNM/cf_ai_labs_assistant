@@ -1,14 +1,15 @@
 import css from './site.css?raw';
 import chatScript from './chat.js?raw';
 import tourScript from './tour.js?raw';
-import { catalogPage, documentPage } from './site.ts';
+import { catalogPage, documentPage, privateDnsPage } from './site.ts';
 import { conceptPath, renderMarkdown } from './markup.ts';
 import { DurableObject } from 'cloudflare:workers';
 import { answerQuestion, parseCatalog, readCatalog, type Source } from './catalog.ts';
 import { ModelError, type Message, type ModelEnv } from './model.ts';
+import { getPrivateDnsConfig, handlePrivateDns, isPrivateDnsOwner, type PrivateDnsEnv } from './private-dns.ts';
 
 type Turn = { role: 'user' | 'assistant'; content: string; sources?: Source[] };
-type Env = ModelEnv & {
+type Env = ModelEnv & PrivateDnsEnv & {
   SESSIONS: DurableObjectNamespace<Session>;
 };
 
@@ -38,11 +39,12 @@ function presentTurn(turn: Turn) {
   };
 }
 
-function html(content: string) {
-  return new Response(content, { headers: {
+function html(content: string, status = 200) {
+  return new Response(content, { status, headers: {
     ...headers,
     'Content-Type': 'text/html; charset=utf-8',
     'Content-Security-Policy': "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    'Referrer-Policy': 'same-origin',
   } });
 }
 
@@ -126,16 +128,26 @@ async function readQuestion(request: Request) {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === '/private/dns') {
+      const result = await handlePrivateDns(request, env);
+      if (result.status === 200) return html(privateDnsPage(result.records));
+      if (result.status === 502) return html(privateDnsPage(undefined, true), 502);
+      if (result.status === 403) return json({ error: 'Owner access required.' }, 403);
+      if (result.status === 405) return json({ error: 'Method not allowed.' }, 405, { Allow: 'GET, POST' });
+      return json({ error: 'Not found.' }, 404);
+    }
     if (request.method === 'GET') {
-      if (url.pathname === '/' || url.pathname === '/labs') return html(catalogPage(catalog));
-      if (url.pathname === '/assistant') return html(catalogPage(catalog, true));
+      if (['/', '/labs', '/assistant'].includes(url.pathname)) {
+        const showPrivateDns = await isPrivateDnsOwner(request, getPrivateDnsConfig(env));
+        return html(catalogPage(catalog, url.pathname === '/assistant', showPrivateDns));
+      }
       if (url.pathname === '/site.css') return new Response(css, { headers: { ...headers, 'Content-Type': 'text/css; charset=utf-8' } });
       if (url.pathname === '/chat.js') return new Response(chatScript, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
       if (url.pathname === '/tour.js') return new Response(tourScript, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
       const docId = url.pathname === '/guide' ? 'getting-started' : /^\/labs\/([a-z0-9-]+)$/.exec(url.pathname)?.[1];
       if (docId) {
         const concept = readCatalog(catalog, docId);
-        if (concept) return html(documentPage(concept));
+        if (concept) return html(documentPage(concept, await isPrivateDnsOwner(request, getPrivateDnsConfig(env))));
       }
       if (url.pathname.startsWith('/knowledge/')) {
         const document = documents.find(doc => url.pathname === '/knowledge/' + doc.id + '.md');

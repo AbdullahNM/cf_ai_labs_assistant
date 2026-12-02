@@ -1,6 +1,7 @@
 ﻿import shell from './page.html?raw';
 import type { Concept } from './catalog.ts';
 import { conceptPath, escapeHtml, renderMarkdown } from './markup.ts';
+import type { DnsRecord } from './private-dns.ts';
 
 const sections = [['/', 'Catalog'], ['/guide', 'Getting started'], ['/assistant', 'Assistant']] as const;
 
@@ -8,16 +9,17 @@ function icon(name: string) {
   return '<svg class="icon" aria-hidden="true"><use href="#i-' + name + '"></use></svg>';
 }
 
-function layout(title: string, active: string, main: string, openAssistant = false) {
+function layout(title: string, active: string, main: string, openAssistant = false, showPrivateDns = false) {
   const nav = sections.map(([href, label]) => '<a href="' + href + '"' +
     (href === active ? ' aria-current="page"' : '') + (href === '/assistant' ? ' data-chat-open' : '') +
     '>' + label + '</a>').join('');
   const slots: Record<string, string> = {
     title: escapeHtml(title + ' | Merchant Infra Labs'),
     bodyAttributes: openAssistant ? ' data-open-assistant' : '',
+    privateDnsLink: showPrivateDns ? '<p><a href="/private/dns">View live DNS records</a></p>' : '',
     nav, main,
   };
-  return shell.replace(/\{\{(title|bodyAttributes|nav|main)\}\}/g, (_, key) => slots[key]);
+  return shell.replace(/\{\{(title|bodyAttributes|nav|main|privateDnsLink)\}\}/g, (_, key) => slots[key]);
 }
 
 function networkFigure(concept: Concept) {
@@ -31,7 +33,7 @@ function networkFigure(concept: Concept) {
   </figure>`;
 }
 
-export function catalogPage(catalog: Concept[], openAssistant = false) {
+export function catalogPage(catalog: Concept[], openAssistant = false, showPrivateDns = false) {
   const entries = catalog.filter(entry => entry.type !== 'Guide');
   const firstLab = entries.find(entry => entry.type === 'Lab') ?? entries[0];
   const cards = entries.map(entry => {
@@ -54,10 +56,10 @@ export function catalogPage(catalog: Concept[], openAssistant = false) {
     </header>
     <section aria-labelledby="catalog-heading" class="catalog wrap">
       <h2 id="catalog-heading">Labs and runbooks</h2><ul class="cards">${cards}</ul>
-    </section>`, openAssistant);
+    </section>`, openAssistant, showPrivateDns);
 }
 
-export function documentPage(concept: Concept) {
+export function documentPage(concept: Concept, showPrivateDns = false) {
   const title = escapeHtml(concept.title);
   const guide = concept.type === 'Guide';
   const question = encodeURIComponent('Can you walk me through ' + concept.title + '?');
@@ -78,5 +80,28 @@ export function documentPage(concept: Concept) {
         <a class="aside-action" href="/assistant?ask=${escapeHtml(question)}" data-chat-open>${icon('chat')} Ask about this page</a>
         ${guide ? '<a class="aside-action" href="/?tour=1">Take the catalog tour ' + icon('arrow') + '</a>' : ''}
       </aside>
+    </div>`, false, showPrivateDns);
+}
+
+export function privateDnsPage(records?: DnsRecord[], failed = false) {
+  let result = '';
+  if (failed) {
+    result = '<p role="alert">Cloudflare DNS records are temporarily unavailable. Try again shortly.</p>';
+  } else if (records) {
+    const rows = records.map(({ name, type, proxied }) =>
+      '<tr><td>' + escapeHtml(name) + '</td><td>' + escapeHtml(type) + '</td><td>' +
+      (proxied === null ? 'Unknown' : proxied ? 'Proxied' : 'DNS only') + '</td></tr>').join('');
+    result = rows ? `<table>
+      <caption>First page of DNS records</caption>
+      <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Proxy status</th></tr></thead>
+      <tbody>${rows}</tbody></table>` : '<p>This zone has no DNS records.</p>';
+  }
+  return layout('Live DNS records', '', `
+    <header class="doc-header"><div class="wrap">
+      <h1>Live DNS records</h1><p>View up to 25 record names, types, and proxy statuses for the configured Cloudflare zone.</p>
+    </div></header>
+    <div class="catalog wrap prose private-dns">
+      <form action="/private/dns" method="post"><button class="button" type="submit">${records ? 'Refresh records' : 'Load records'}</button></form>
+      ${result}
     </div>`);
 }

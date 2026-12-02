@@ -77,3 +77,23 @@ This repository includes everything needed for a local demo with synthetic lab d
 ## Private deployment
 
 The target is `assistant.labs.merchantinfra.dev`. Create a hostname-wide Access policy allowing the intended email addresses before attaching the domain. The Worker disables the default and preview URLs. Set `LABS_CUSTOM_DOMAIN` and your provider, model and ZDR settings in the environment used by `cf deploy`. Authenticate with the intended Cloudflare account. For live inference, deploy with `npm run cf -- deploy --secrets-file .dev.vars` from an ignored file containing only `LLM_API_KEY`, or set the secret through the Cloudflare dashboard. First deploy with mock mode and verify that signed-out requests to the UI and API go to Access. Enable live inference after that check. [Access for Workers](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) · [Worker Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
+
+### Optional owner DNS view
+
+The owner can open **View live DNS records** from Lab Assistant and load up to 25 records from one configured zone. The view shows names, types, and proxy status. The Worker verifies the Access application assertion against the team's signing keys and checks the configured owner email on every request to this page. DNS results and upstream errors stay out of chat, external inference, session storage, and Worker application logs. Cloudflare Access can still record portal activity. [Validate Access JWTs](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) · [MCP server portals](https://developers.cloudflare.com/cloudflare-one/access-controls/ai-controls/mcp-portals/)
+
+Use a dedicated portal with Code Mode disabled and the direct Cloudflare API MCP server at `https://mcp.cloudflare.com/mcp?codemode=false`. Register it as `labs-dns` and configure a default-deny tool allowlist with only `dns_records_list` enabled and no aliases. The portal exposes it as `labs-dns_dns_records_list`. Give the server a dedicated user API token with **Zone DNS Read** for the single configured zone. Apply the same dedicated Access service token policy to the portal and to the upstream MCP server's Access application, and turn off **Require user auth** for that server mapping. [Cloudflare API MCP direct mode](https://github.com/cloudflare/mcp?tab=readme-ov-file#disable-code-mode) · [Create an API token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) · [Portal service authentication](https://developers.cloudflare.com/cloudflare-one/access-controls/ai-controls/mcp-portals/#connect-with-a-service-token)
+
+| Worker setting | Value |
+| --- | --- |
+| `LABS_CUSTOM_DOMAIN` | Assistant hostname protected by Access. |
+| `LABS_MCP_PORTAL_URL` | Portal endpoint, `https://<portal-host>/mcp`. |
+| `LABS_MCP_ZONE_ID` | ID of the single allowed zone. |
+| `LABS_MCP_ACCESS_ISSUER` | `https://<team>.cloudflareaccess.com` for the assistant's Access application. |
+| `LABS_MCP_ACCESS_AUD` | Audience tag of the assistant's Access application. |
+| `LABS_MCP_OWNER_EMAIL` | Owner email as it appears in the assistant's Access assertion. |
+| `LABS_MCP_CLIENT_ID`, `LABS_MCP_CLIENT_SECRET` | Portal Access service-token credentials. Set as Worker secrets. |
+
+Use the same `cf deploy` configuration described above. A local, ignored secrets file passed to `--secrets-file` may also include the two portal credentials for this deployment. Keep the Zone DNS Read API token on the portal only. Omit `LABS_MCP_PORTAL_URL` to disable the view. The local mock demo needs no portal or Access credentials.
+
+Before relying on the live view, verify that signed-out users are blocked by Access, other authenticated users cannot open `/private/dns`, and the owner can load the expected records. Verify that the portal's namespaced tool is visible with the dedicated service token and that the portal denies unrelated tools. This repository tests the app with synthetic assertions and portal responses.

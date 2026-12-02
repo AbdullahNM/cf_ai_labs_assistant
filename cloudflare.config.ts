@@ -1,6 +1,8 @@
 import { bindings, defineConfig, exports as workerExports } from 'cf/config';
 
 const provider = process.env.LLM_PROVIDER ?? 'mock';
+const dnsPortal = process.env.LABS_MCP_PORTAL_URL;
+const text = (value: string | undefined) => value ? bindings.text(value) : undefined;
 
 export default defineConfig({
   worker: {
@@ -18,6 +20,14 @@ export default defineConfig({
       LLM_MODEL: process.env.LLM_MODEL ? bindings.text(process.env.LLM_MODEL) : undefined,
       LLM_BASE_URL: process.env.LLM_BASE_URL ? bindings.text(process.env.LLM_BASE_URL) : undefined,
       LLM_ZDR: bindings.text(process.env.LLM_ZDR ?? 'true'),
+      LABS_CUSTOM_DOMAIN: dnsPortal ? text(process.env.LABS_CUSTOM_DOMAIN) : undefined,
+      LABS_MCP_PORTAL_URL: text(dnsPortal),
+      LABS_MCP_ZONE_ID: dnsPortal ? text(process.env.LABS_MCP_ZONE_ID) : undefined,
+      LABS_MCP_ACCESS_ISSUER: dnsPortal ? text(process.env.LABS_MCP_ACCESS_ISSUER) : undefined,
+      LABS_MCP_ACCESS_AUD: dnsPortal ? text(process.env.LABS_MCP_ACCESS_AUD) : undefined,
+      LABS_MCP_OWNER_EMAIL: dnsPortal ? text(process.env.LABS_MCP_OWNER_EMAIL) : undefined,
+      LABS_MCP_CLIENT_ID: dnsPortal ? bindings.secret() : undefined,
+      LABS_MCP_CLIENT_SECRET: dnsPortal ? bindings.secret() : undefined,
     },
   },
 });
