@@ -7,7 +7,7 @@ const script = await readFile(new URL('../src/chat.js', import.meta.url), 'utf8'
 const settled = () => new Promise(resolve => setImmediate(resolve));
 const turn = content => ({ role: 'assistant', content });
 
-function openChat(fetch) {
+function openChat(fetch, timeout = AbortSignal.timeout) {
   class Element {
     children = [];
     dataset = {};
@@ -43,7 +43,7 @@ function openChat(fetch) {
     body: { hasAttribute: name => name === 'data-open-assistant' },
   };
   runInNewContext(script, {
-    document, fetch, location: { search: '' }, URLSearchParams,
+    document, fetch, location: { search: '' }, URLSearchParams, AbortSignal: { timeout },
     HTMLElement: Element, HTMLDialogElement: Dialog, HTMLFormElement: Element, HTMLTextAreaElement: Element,
   });
   return {
@@ -122,4 +122,49 @@ test('submitting while history loads preserves chronological turn order', async 
   await settled();
   assert.deepEqual(calls, ['GET', 'POST']);
   assert.deepEqual(chat.rendered(), ['The earlier answer', 'A new question', 'The new answer']);
+});
+
+test('submit proceeds after a history timeout and later reconciles the saved transcript', async () => {
+  const timeout = new AbortController();
+  const calls = [];
+  const savedFirstTurn = [turn('An earlier answer'), { role: 'user', content: 'First question' }, turn('First answer')];
+  let firstRead = true;
+  const chat = openChat(async (_url, options) => {
+    calls.push(options?.method ?? 'GET');
+    if (options?.method === 'POST') {
+      const { message } = JSON.parse(options.body);
+      return Response.json({ assistant: turn(message === 'First question' ? 'First answer' : 'Second answer') });
+    }
+    if (!firstRead) return Response.json({ turns: savedFirstTurn });
+    firstRead = false;
+    return new Promise((_, reject) => options?.signal?.addEventListener('abort', () => reject(options.signal.reason), { once: true }));
+  }, ms => {
+    assert.equal(ms, 5_000);
+    return firstRead ? timeout.signal : new AbortController().signal;
+  });
+  chat.submit('First question');
+  await settled();
+  timeout.abort();
+  await settled();
+  assert.deepEqual(calls, ['GET', 'POST']);
+  assert.deepEqual(chat.rendered(), ['First question', 'First answer']);
+  assert.equal(chat.feedback.textContent, '');
+
+  chat.submit('Second question');
+  await settled();
+  assert.deepEqual(calls, ['GET', 'POST', 'GET', 'POST']);
+  assert.deepEqual(chat.rendered(), ['An earlier answer', 'First question', 'First answer', 'Second question', 'Second answer']);
+});
+
+test('submit stops when history reports that sign-in is required', async () => {
+  const calls = [];
+  const chat = openChat(async (_url, options) => {
+    calls.push(options?.method ?? 'GET');
+    return new Response('<html>Access response</html>', { status: 401, headers: { 'Content-Type': 'text/html' } });
+  });
+  chat.submit('A synthetic question');
+  await settled();
+  assert.deepEqual(calls, ['GET']);
+  assert.match(chat.feedback.textContent, /reload.*sign in/i);
+  assert.deepEqual(chat.rendered(), []);
 });

@@ -69,12 +69,14 @@ if (dialog instanceof HTMLDialogElement && form instanceof HTMLFormElement &&
   async function request(options) {
     const response = await fetch('/api/chat', { ...options, redirect: 'manual' })
       .catch(() => { throw new Error(requestFailed); });
-    const fallback = response.type === 'opaqueredirect' || response.status === 401 || response.status === 403 ||
-      (response.status >= 300 && response.status < 400) ? signInRequired : requestFailed;
+    const needsSignIn = response.type === 'opaqueredirect' || response.status === 401 || response.status === 403 ||
+      (response.status >= 300 && response.status < 400);
+    const fallback = needsSignIn ? signInRequired : requestFailed;
+    const failure = message => Object.assign(new Error(message), { needsSignIn });
     const contentType = response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
-    if (contentType !== 'application/json') throw new Error(fallback);
+    if (contentType !== 'application/json') throw failure(fallback);
     const result = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(typeof result?.error === 'string' && result.error ? result.error : fallback);
+    if (!response.ok) throw failure(typeof result?.error === 'string' && result.error ? result.error : fallback);
     const valid = options?.method === 'POST'
       ? validTurn(result?.assistant) && result.assistant.role === 'assistant'
       : Array.isArray(result?.turns) && result.turns.every(validTurn);
@@ -105,8 +107,9 @@ if (dialog instanceof HTMLDialogElement && form instanceof HTMLFormElement &&
   async function loadHistory() {
     if (historyLoaded) return;
     if (historyRequest) return historyRequest;
-    const pending = request().then(history => {
+    const pending = request({ signal: AbortSignal.timeout(5_000) }).then(history => {
       if (historyRequest !== pending) return;
+      turns.replaceChildren();
       history.turns.forEach(addTurn);
       historyLoaded = true;
     }).finally(() => {
@@ -122,9 +125,11 @@ if (dialog instanceof HTMLDialogElement && form instanceof HTMLFormElement &&
       dialog.showModal();
     }
     if (suggested) question.value = suggested.slice(0, question.maxLength || 1500);
-    void loadHistory().catch(error => {
-      if (!busy && !historyLoaded) feedback.textContent = error.message;
-    });
+    if (!busy) {
+      void loadHistory().catch(error => {
+        if (!busy && !historyLoaded) feedback.textContent = error.message;
+      });
+    }
   }
 
   dialog.addEventListener('close', () => {
@@ -139,7 +144,9 @@ if (dialog instanceof HTMLDialogElement && form instanceof HTMLFormElement &&
     const message = question.value.trim();
     if (!message) return;
     void run(async () => {
-      await loadHistory();
+      await loadHistory().catch(error => {
+        if (error.needsSignIn) throw error;
+      });
       const { assistant } = await request({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
