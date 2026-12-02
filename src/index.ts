@@ -6,7 +6,7 @@ import { catalogPage, documentPage, privateDnsPage } from './site.ts';
 import { conceptPath, renderMarkdown } from './markup.ts';
 import { DurableObject } from 'cloudflare:workers';
 import { answerQuestion, parseCatalog, readCatalog, type Source } from './catalog.ts';
-import { ModelError, type Message, type ModelEnv } from './model.ts';
+import { getModelName, ModelError, type Message, type ModelEnv } from './model.ts';
 
 type Turn = { role: 'user' | 'assistant'; content: string; sources?: Source[] };
 type Env = ModelEnv & PrivateDnsEnv & {
@@ -72,7 +72,7 @@ export class Session extends DurableObject<Env> {
     const started = Date.now();
     const route = {
       provider: this.env.LLM_PROVIDER ?? 'mock',
-      model: this.env.LLM_MODEL ?? 'openai/gpt-oss-20b',
+      model: getModelName(this.env),
       zdr: this.env.LLM_ZDR !== 'false',
     };
     try {
@@ -94,7 +94,10 @@ export class Session extends DurableObject<Env> {
         code: error instanceof ModelError ? error.code : 'unexpected_error',
         upstream_status: error instanceof ModelError ? error.status : undefined,
       }));
-      return { status: 502, body: { error: 'The model could not answer. Check the provider, key, model and ZDR availability.' } };
+      const message = route.provider === 'workers-ai'
+        ? 'Workers AI could not answer. Check the binding, model, gateway and privacy settings.'
+        : 'The model could not answer. Check the provider, key, model and ZDR availability.';
+      return { status: 502, body: { error: message } };
     } finally {
       this.writing = false;
     }
