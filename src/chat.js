@@ -14,7 +14,7 @@ function addTurn(turn) {
   article.dataset.role = turn.role;
   const label = document.createElement('strong');
   label.className = 'turn-label';
-  label.textContent = turn.role === 'user' ? 'You' : 'Labs Assistant';
+  label.textContent = turn.role === 'user' ? 'You' : 'Lab Assistant';
   const body = document.createElement('div');
   body.className = 'turn-body prose';
   // Assistant HTML is produced by the Worker's restricted Markdown renderer.

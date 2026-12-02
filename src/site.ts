@@ -48,9 +48,9 @@ export function documentPage(concept: Concept) {
 }
 
 export function assistantPage() {
-  return layout('Cloudflare Labs Assistant', '/assistant', `
+  return layout('Lab Assistant', '/assistant', `
     <header class="intro">
-      <h1>Cloudflare Labs Assistant</h1>
+      <h1>Lab Assistant</h1>
       <p>Ask about a sample lab or get help following a runbook. Answers link back to the catalog.</p>
     </header>
     <div class="assistant-grid">

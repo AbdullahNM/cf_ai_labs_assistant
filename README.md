@@ -1,6 +1,22 @@
-# Cloudflare Labs Assistant
+# Lab Assistant
 
 Browse sample lab documentation at `/`, start with the guide at `/guide`, or ask the catalog-backed assistant at `/assistant`. The [OKF v0.3 bundle](knowledge/index.md) is the catalog and runbook source. A Worker searches and reads the catalog through local read-only tools, calls the selected model, and renders the reply as Markdown. A Durable Object keeps the last six exchanges for each browser session.
+
+## See it in use
+
+[![Merchant Infra Labs catalog with the beginner guide, assistant and sample lab cards](docs/demo/catalog.png)](docs/demo/labs-assistant-demo.mp4)
+
+[Watch the 20-second walkthrough](docs/demo/labs-assistant-demo.mp4). The clip opens a runbook and asks the assistant a question using the sample catalog in mock mode.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser["Browser · catalog and chat"] --> Worker["Cloudflare Worker"]
+    Worker --> Session["Durable Object · session history"]
+    Session --> Catalog["Read-only search and read · OKF bundle"]
+    Session --> Provider["Configured inference provider"]
+```
 
 ## Run locally
 
@@ -11,7 +27,7 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:8787, choose Assistant, and ask “How do I add a Worker?” Mock mode is the default. It returns excerpts from the same catalog used for live inference.
+Open http://127.0.0.1:8787, choose Assistant, and ask “How do I add a Worker?” Mock mode is the default and uses the same sample catalog as live inference. You can browse every page, ask questions, follow source links, and test session history without an account or API key.
 
 ```sh
 npm test
@@ -21,6 +37,10 @@ npm run smoke
 ```
 
 Run the smoke check with the mock dev server running. Pass a different origin to smoke if you changed the port. The dev terminal emits JSON lines for chat completion and failures, including the model, duration and any upstream HTTP status. Requests and responses are excluded from these logs.
+
+## Enable live inference
+
+Create a local `.dev.vars` file in the repo root with `LLM_API_KEY` for the provider you select. Keep this file local. Choose a provider and model below, then restart the dev server.
 
 ## Choose a model and provider
 
@@ -34,7 +54,7 @@ Run the smoke check with the mock dev server running. Pass a different origin to
 
 Flags override environment variables for local startup. The base URL excludes `/chat/completions`. Strict mode requires the documented OpenRouter or FastRouter.ai base URL and a plain model ID. FastRouter also accepts the explicit :zdr suffix. A custom OpenAI-compatible endpoint can manage privacy separately with `--provider compatible --base-url <https-url> --zdr false`.
 
-Set `LLM_API_KEY` in the ignored `.dev.vars` file using the key for the provider you select. Change the secret when you switch providers. Then run one of the following.
+Use the key for the selected provider, then run one of the following.
 
 ```sh
 npm run dev -- --provider openrouter --model openai/gpt-oss-20b
@@ -49,6 +69,10 @@ Use GPT-OSS 20B as the cheap baseline and try DeepSeek V4.1 Flash for more invol
 1. **FastRouter.ai.** Create a dedicated key with **Content Logging** disabled. Use the official FastRouter.ai URL and leave `LLM_ZDR=true`. The app appends `:zdr` to the model ID. Keep response caching and retention-prone plugins off for this key or route. Check that requests succeed and Activity Log shows no request or response content. [FastRouter ZDR and logging](https://fastrouter.ai/blog/posts/your-router-keeps-helping-by-sending-sensitive-prompts-to-the-wrong-provider) · [Activity Log](https://docs.fastrouter.ai/explore-features/quickstart)
 2. **OpenRouter.** Create a dedicated key with a small credit cap. In account Privacy settings or the key’s guardrail, enable ZDR for the model group and choose **ZDR only** wherever Safety Retention is offered. Turn off opt-in prompt logging. Leave `LLM_ZDR=true` so the request adds `provider.zdr: true` and `provider.data_collection: "deny"`. If there is no eligible endpoint, select a different model or use mock mode. [OpenRouter ZDR](https://openrouter.ai/docs/guides/features/zdr)
 3. **App storage.** Router ZDR governs inference routing. Chat history is stored by this app for up to 24 hours of inactivity. Clear chat deletes the stored conversation. Keep confidential account data out of this prototype.
+
+## Demo access
+
+This repository includes everything needed for a local demo with synthetic lab data. The hosted lab instance is intended for approved users through Cloudflare Access.
 
 ## Private deployment
 
