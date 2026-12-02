@@ -1,10 +1,12 @@
 export type Message = { role: 'system' | 'user' | 'assistant'; content: string };
 export type ModelEnv = {
+  AI?: Pick<Ai, 'run'>;
   LLM_PROVIDER?: string;
   LLM_BASE_URL?: string;
   LLM_MODEL?: string;
   LLM_API_KEY?: string;
   LLM_ZDR?: string;
+  LLM_AI_GATEWAY_ID?: string;
 };
 
 export class ModelError extends Error {
@@ -24,15 +26,39 @@ const defaultUrls = {
   compatible: '',
 };
 
-export function getModelConfig(env: ModelEnv) {
+type HttpModelConfig = { provider: keyof typeof defaultUrls; baseUrl: string; model: string; key: string; zdr: boolean };
+type WorkersAiConfig = { provider: 'workers-ai'; model: string; ai: Pick<Ai, 'run'>; gatewayId?: string };
+const MAX_OUTPUT_TOKENS = 800;
+const MODEL_TIMEOUT_MS = 25_000;
+
+export function getModelName(env: ModelEnv) {
+  return env.LLM_MODEL?.trim() || (env.LLM_PROVIDER === 'workers-ai'
+    ? '@cf/meta/llama-4-scout-17b-16e-instruct'
+    : 'openai/gpt-oss-20b');
+}
+
+export function getModelConfig(env: ModelEnv): HttpModelConfig | WorkersAiConfig {
   const provider = env.LLM_PROVIDER ?? 'openrouter';
-  if (provider !== 'openrouter' && provider !== 'fastrouter' && provider !== 'compatible') {
-    throw new ModelError('invalid_config', 'LLM_PROVIDER must be mock, openrouter, fastrouter or compatible.');
-  }
   if (env.LLM_ZDR !== undefined && !['true', 'false'].includes(env.LLM_ZDR)) {
     throw new ModelError('invalid_config', 'LLM_ZDR must be true or false.');
   }
   const zdr = env.LLM_ZDR !== 'false';
+  const model = getModelName(env);
+  if (provider === 'workers-ai') {
+    if (zdr) {
+      throw new ModelError('invalid_config', 'Workers AI requires LLM_ZDR=false because strict router ZDR is unavailable on this route.');
+    }
+    if (!/^@cf\/[\w.-]+\/[\w.-]+$/.test(model)) {
+      throw new ModelError('invalid_config', 'LLM_MODEL must be a native Workers AI model ID.');
+    }
+    const gatewayId = env.LLM_AI_GATEWAY_ID?.trim();
+    if (gatewayId === '') throw new ModelError('invalid_config', 'LLM_AI_GATEWAY_ID must be nonempty when set.');
+    if (!env.AI) throw new ModelError('missing_binding', 'Configure the Workers AI binding.');
+    return { provider, model, ai: env.AI, gatewayId };
+  }
+  if (provider !== 'openrouter' && provider !== 'fastrouter' && provider !== 'compatible') {
+    throw new ModelError('invalid_config', 'LLM_PROVIDER must be mock, openrouter, fastrouter, compatible or workers-ai.');
+  }
   const baseUrl = (env.LLM_BASE_URL ?? defaultUrls[provider]).replace(/\/+$/, '');
   const url = URL.parse(baseUrl);
   if (url?.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
@@ -41,7 +67,6 @@ export function getModelConfig(env: ModelEnv) {
   if (zdr && (provider === 'compatible' || baseUrl !== defaultUrls[provider])) {
     throw new ModelError('invalid_config', 'ZDR requires the official OpenRouter or FastRouter.ai API base URL.');
   }
-  const model = env.LLM_MODEL?.trim() || 'openai/gpt-oss-20b';
   const baseModel = provider === 'fastrouter' ? model.replace(/:zdr$/, '') : model;
   if (zdr && baseModel.includes(':')) {
     throw new ModelError('invalid_config', 'Choose a plain model ID without routing modifiers in ZDR mode.');
@@ -51,14 +76,14 @@ export function getModelConfig(env: ModelEnv) {
   return { provider, baseUrl, model, key, zdr };
 }
 
-export function buildRequest(config: ReturnType<typeof getModelConfig>, messages: Message[]) {
+export function buildRequest(config: HttpModelConfig, messages: Message[]) {
   const model = config.zdr && config.provider === 'fastrouter' && !config.model.endsWith(':zdr')
     ? config.model + ':zdr'
     : config.model;
   return {
     url: config.baseUrl + '/chat/completions',
     body: {
-      model, messages, max_tokens: 800,
+      model, messages, max_tokens: MAX_OUTPUT_TOKENS,
       ...(config.zdr && config.provider === 'openrouter'
         ? { provider: { zdr: true, data_collection: 'deny' } }
         : {}),
@@ -66,10 +91,30 @@ export function buildRequest(config: ReturnType<typeof getModelConfig>, messages
   };
 }
 
+function answerText(content: unknown) {
+  if (typeof content !== 'string' || !content.trim()) throw new ModelError('invalid_response', 'Model returned no answer.');
+  return content.trim();
+}
+
+async function askWorkersAi(config: WorkersAiConfig, messages: Message[]) {
+  const { ai, model, gatewayId } = config;
+  const inputs = { messages, max_tokens: MAX_OUTPUT_TOKENS };
+  const signal = AbortSignal.timeout(MODEL_TIMEOUT_MS);
+  const gateway = gatewayId ? { id: gatewayId, skipCache: true, collectLog: false } : undefined;
+  let payload: { response?: unknown } | null;
+  try {
+    payload = await ai.run(model, inputs, { signal, gateway });
+  } catch {
+    throw new ModelError(signal.aborted ? 'upstream_timeout' : 'upstream_binding_failed', 'Workers AI inference failed.');
+  }
+  return answerText(payload?.response);
+}
+
 export async function askModel(env: ModelEnv, messages: Message[], send: typeof fetch = fetch) {
   const config = getModelConfig(env);
+  if (config.provider === 'workers-ai') return askWorkersAi(config, messages);
   const { url, body } = buildRequest(config, messages);
-  const signal = AbortSignal.timeout(25_000);
+  const signal = AbortSignal.timeout(MODEL_TIMEOUT_MS);
   let response: Response;
   try {
     response = await send(url, {
@@ -87,7 +132,5 @@ export async function askModel(env: ModelEnv, messages: Message[], send: typeof 
     throw new ModelError(code, 'Model request failed (HTTP ' + response.status + ').', response.status);
   }
   const payload = await response.json().catch(() => null) as { choices?: { message?: { content?: unknown } }[] } | null;
-  const content = payload?.choices?.[0]?.message?.content;
-  if (typeof content !== 'string' || !content.trim()) throw new ModelError('invalid_response', 'Model returned no answer.');
-  return content.trim();
+  return answerText(payload?.choices?.[0]?.message?.content);
 }
