@@ -33,7 +33,13 @@ function normalize(text: string) {
 
 const words = (value: string) => normalize(value).split(' ').filter(word => word && !stopWords.has(word));
 const listLabs = /^(?:(?:list|show)(?: me)?(?: the)? (?:sample )?labs|(?:what|which) (?:are )?(?:the )?(?:sample )?labs(?: (?:are (?:there|available)|can i (?:try|explore)))?)$/;
-const continuation = /^(?:(?:and )?(?:what (?:happens )?next|what (?:about that|else)|why|why does that matter)|(?:please )?(?:go on|continue)|(?:(?:can|could) you )?(?:tell me more(?: about (?:it|that))?|elaborate|explain(?: (?:more|that)(?: more)?)?)|how does (?:it|that) work)$/;
+const continuations = [
+  /^(?:and )?what (?:(?:happens )?next|about (?:that|it)|else)$/,
+  /^(?:and )?why(?: is that| does that matter)?$/,
+  /^(?:please )?(?:go on|continue)$/,
+  /^(?:(?:can|could) you )?(?:tell me more(?: about (?:it|that))?|elaborate|explain(?: (?:more|that)(?: more)?)?)$/,
+  /^how does (?:it|that) work$/,
+];
 
 export function searchCatalog(catalog: Concept[], question: string) {
   const query = normalize(question);
@@ -131,7 +137,7 @@ export async function answerQuestion(catalog: Concept[], messages: CatalogMessag
   }
 
   const previous = messages.at(-2);
-  const followup = continuation.test(normalize(question)) && previous?.role === 'assistant';
+  const followup = previous?.role === 'assistant' && continuations.some(pattern => pattern.test(normalize(question)));
   const fresh = searchCatalog(catalog, question);
   const matches = fresh.length || !followup ? fresh : previous.sources ?? [];
   const relevant = matches.map(({ id }) => readCatalog(catalog, id)).filter(concept => concept !== undefined);

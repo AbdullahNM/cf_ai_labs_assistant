@@ -51,7 +51,7 @@ test('live answers link only to selected catalog entries they cite', async () =>
 
 test('short continuations retain the cited lab across multiple persisted turns', async () => {
   const history = [];
-  for (const question of ['How do I add a Worker?', 'Tell me more.', 'What next?']) {
+  for (const question of ['How do I add a Worker?', 'Tell me more.', 'What next?', 'What about it?', 'Why is that?']) {
     history.push({ role: 'user', content: question });
     const answer = await answerQuestion(catalog, history, {});
     assert.deepEqual(answer.sources.map(({ id }) => id), ['add-worker']);

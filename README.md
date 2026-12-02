@@ -1,6 +1,6 @@
 # Lab Assistant
 
-Browse sample lab documentation at `/`, take the guided tour, or open the Lab Assistant from any lab page. The beginner guide is at `/guide`. The [OKF v0.3 bundle](knowledge/index.md) is the catalog and runbook source. A Worker searches and reads the catalog through local read-only tools, calls the selected model, and renders the reply as Markdown. A Durable Object keeps the last six exchanges for each browser session.
+Browse sample lab documentation at `/`, take the guided tour, or open the Lab Assistant from any lab page. The beginner guide is at `/guide`. The [OKF v0.3 bundle](knowledge/index.md) is the catalog and runbook source. The Worker retrieves candidate passages from published pages and asks the configured model which passages answer the question. It renders the selected passages with source links. A Durable Object keeps the last six exchanges for each browser session so short follow-ups can reuse the last cited topic.
 
 This repository is public. Keep private lab notes outside its checkout. To publish a reviewed, synthetic entry, add it to the OKF bundle and explicitly include it in the catalog in `src/index.ts`. The website serves rendered lab pages and the guide. The same published entries supply the assistant's reference material.
 
@@ -43,7 +43,7 @@ npm run build
 npm run smoke
 ```
 
-Run the smoke check with the mock dev server running. Pass a different origin to smoke if you changed the port. The dev terminal emits JSON lines for chat completion and failures, including the model, duration and any upstream HTTP status. Requests and responses are excluded from these logs.
+Run the smoke check with the mock dev server running. Pass a different origin to smoke if you changed the port. The dev terminal emits JSON lines for completed chats, catalog misses, and failures. The logs include the model, duration, and relevant upstream status. They omit request and response content. A temporary inference timeout, HTTP 429, or upstream HTTP 5xx returns labeled sample excerpts when a topic matched. The assistant makes one inference attempt on the configured route.
 
 ### Dependency install policy
 
