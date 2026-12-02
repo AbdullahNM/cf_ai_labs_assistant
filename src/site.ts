@@ -1,9 +1,9 @@
-﻿import shell from './page.html?raw';
+import shell from './page.html?raw';
 import type { Concept } from './catalog.ts';
-import { conceptPath, escapeHtml, renderMarkdown } from './markup.ts';
+import { conceptPath, escapeHtml, renderMarkdown, splitDocument } from './markup.ts';
 import type { DnsRecord } from './private-dns.ts';
 
-const sections = [['/', 'Catalog'], ['/guide', 'Getting started'], ['/assistant', 'Assistant']] as const;
+const sections = [['/', 'Catalog'], ['/guide', 'Guide'], ['/assistant', 'Assistant']] as const;
 
 function icon(name: string) {
   return '<svg class="icon" aria-hidden="true"><use href="#i-' + name + '"></use></svg>';
@@ -22,86 +22,111 @@ function layout(title: string, active: string, main: string, openAssistant = fal
   return shell.replace(/\{\{(title|bodyAttributes|nav|main|privateDnsLink)\}\}/g, (_, key) => slots[key]);
 }
 
-function networkFigure(concept: Concept) {
-  return `<figure class="network-figure">
-    <figcaption><span>Access path</span><a href="${conceptPath(concept.id)}">${escapeHtml(concept.title)} ${icon('arrow')}</a></figcaption>
-    <ol class="network-path" aria-label="Private service request path">
-      <li><span class="node">${icon('device')}</span>WARP device</li>
-      <li><span class="node tunnel">${icon('tunnel')}</span>Cloudflare Tunnel</li>
-      <li><span class="node">${icon('server')}</span>OCI service</li>
-    </ol>
-  </figure>`;
+function documentHeader(title: string, description: string, actions: string, back = true) {
+  return `
+    <header class="page-intro">
+      ${back ? '<a class="back-link" href="/">Lab catalog</a>' : ''}
+      <h1>${escapeHtml(title)}</h1>
+      <p>${escapeHtml(description)}</p>
+      <div class="actions">${actions}</div>
+    </header>`;
 }
 
-export function catalogPage(catalog: Concept[], openAssistant = false, showPrivateDns = false) {
+function summary(concept: Concept) {
+  if (concept.id === 'private-access') return 'See how approved users reach a private service.';
+  if (concept.id === 'gossip') return 'Explore how a message spreads when some connections fail.';
+  return concept.description;
+}
+
+export function catalogPage(catalog: Concept[], showPrivateDns = false) {
   const entries = catalog.filter(entry => entry.type !== 'Guide');
   const firstLab = entries.find(entry => entry.type === 'Lab') ?? entries[0];
-  const cards = entries.map(entry => {
-    const glyph = entry.id === 'gossip' ? 'network' : entry.id === 'private-access' ? 'lock' : 'book';
-    return `<li><a class="card" href="${conceptPath(entry.id)}"${entry === firstLab ? ' data-tour="catalog"' : ''}>
-      <span class="card-meta"><span class="card-icon">${icon(glyph)}</span>${escapeHtml(entry.type)}</span>
-      <h3>${escapeHtml(entry.title)}</h3><p>${escapeHtml(entry.description)}</p>
-      <span class="card-action">Read ${entry.type === 'Runbook' ? 'runbook' : 'lab'} ${icon('arrow')}</span>
-    </a></li>`;
-  }).join('');
-  const featured = entries.find(entry => entry.id === 'private-access');
+  const rows = entries.map(entry => `<li>
+    <a class="catalog-row" href="${conceptPath(entry.id)}"${entry === firstLab ? ' data-tour="catalog"' : ''}>
+      <div><span class="entry-name">${escapeHtml(entry.title)}</span><p>${escapeHtml(summary(entry))}</p></div>
+      <span class="row-kind">${escapeHtml(entry.type)} ${icon('arrow')}</span>
+    </a>
+  </li>`).join('');
   return layout('Lab catalog', '/', `
-    <header class="hero">
-      <div class="hero-inner wrap"><div class="hero-copy">
-        <h1>Explore the labs</h1>
-        <p>Small experiments in Cloudflare and distributed systems. Explore a sample lab or follow a runbook to build your own.</p>
-        <div class="actions"><a class="button" href="/guide" data-tour="guide">Read the beginner guide ${icon('arrow')}</a>
-        <a class="text-action" data-tour-start href="/guide">Take a tour</a></div>
-      </div>${featured ? networkFigure(featured) : ''}</div>
-    </header>
-    <section aria-labelledby="catalog-heading" class="catalog wrap">
-      <h2 id="catalog-heading">Labs and runbooks</h2><ul class="cards">${cards}</ul>
-    </section>`, openAssistant, showPrivateDns);
+    <div class="wrap page">
+      ${documentHeader('Explore the labs', 'Pick a small Cloudflare experiment or follow a runbook to build your own.',
+        '<a class="button" href="/guide" data-tour="guide">Read the beginner guide</a><a class="text-action" href="/tour" data-tour-start>Take a tour</a>', false)}
+      <section aria-labelledby="catalog-heading" class="content-section">
+        <h2 id="catalog-heading">Labs and runbooks</h2>
+        <ul class="catalog-list">${rows}</ul>
+      </section>
+    </div>`, false, showPrivateDns);
+}
+
+export function assistantPage(showPrivateDns = false) {
+  return layout('Lab Assistant', '/assistant', `
+    <div class="wrap page">
+      ${documentHeader('Ask the Lab Assistant', 'Ask about a sample lab or get help following a runbook.',
+        '<a class="button" href="/assistant" data-chat-open>Open assistant</a><a class="text-action" href="/guide">Read the beginner guide</a>')}
+    </div>`, true, showPrivateDns);
+}
+
+export function tourPage(showPrivateDns = false) {
+  return layout('Catalog tour', '', `
+    <div class="wrap page">
+      ${documentHeader('Take the catalog tour', 'Find your way from the beginner guide to a lab and its source material.',
+        '<a class="button" href="/?tour=1">Start the guided tour</a>')}
+      <ol class="tour-list prose">
+        <li><a href="/guide">Read the guide</a> to choose a starting point.</li>
+        <li><a href="/#catalog-heading">Browse the labs</a> to find an experiment or runbook.</li>
+        <li><a href="/assistant" data-chat-open>Ask the assistant</a> about what you read.</li>
+      </ol>
+    </div>`, false, showPrivateDns);
 }
 
 export function documentPage(concept: Concept, showPrivateDns = false) {
-  const title = escapeHtml(concept.title);
   const guide = concept.type === 'Guide';
   const question = encodeURIComponent('Can you walk me through ' + concept.title + '?');
-  const links: string[] = [];
-  const body = renderMarkdown(concept.body, true).replace(/<h2>(.*?)<\/h2>/gs, (_, heading: string) => {
-    const id = 'section-' + (links.length + 1);
-    links.push('<li><a href="#' + id + '">' + heading.replace(/<[^>]+>/g, '') + '</a></li>');
-    return '<h2 id="' + id + '">' + heading + '</h2>';
-  });
+  const { steps, details } = splitDocument(concept.body);
+  const links = '<a class="button" href="#steps">Read the steps</a>' +
+    '<a class="text-action" href="/assistant?ask=' + escapeHtml(question) + '" data-chat-open>Ask about this page</a>' +
+    (guide ? '<a class="text-action" href="/tour">Take a tour</a>' : '');
   return layout(concept.title, guide ? '/guide' : '', `
-    <header class="doc-header"><div class="wrap">
-      <div class="crumb"><a href="/">Lab catalog</a><span aria-hidden="true"> / </span>${escapeHtml(concept.type)}</div>
-      <h1>${title}</h1><p>${escapeHtml(concept.description)}</p>
-    </div></header>
-    <div class="doc-grid wrap"><article aria-label="${title}" class="document prose">${body}</article>
-      <aside class="doc-aside" aria-label="Page navigation">
-        ${links.length ? '<nav class="contents" aria-label="On this page"><h2>On this page</h2><ul>' + links.join('') + '</ul></nav>' : ''}
-        <a class="aside-action" href="/assistant?ask=${escapeHtml(question)}" data-chat-open>${icon('chat')} Ask about this page</a>
-        ${guide ? '<a class="aside-action" href="/?tour=1">Take the catalog tour ' + icon('arrow') + '</a>' : ''}
-      </aside>
+    <div class="wrap page">
+      ${documentHeader(concept.title, summary(concept), links)}
+      <section id="steps" aria-labelledby="steps-title" class="content-section">
+        <h2 id="steps-title">${guide ? 'Where to start' : 'Steps'}</h2>
+        <div class="prose">${renderMarkdown(steps, true)}</div>
+      </section>
+      ${details ? `<details id="details" class="disclosure">
+        <summary>Technical details</summary>
+        <div class="prose disclosure-content">${renderMarkdown(details, true)}</div>
+      </details>` : ''}
     </div>`, false, showPrivateDns);
 }
 
 export function privateDnsPage(records?: DnsRecord[], failed = false) {
   let result = '';
   if (failed) {
-    result = '<p role="alert">Cloudflare DNS records are temporarily unavailable. Try again shortly.</p>';
-  } else if (records) {
+    result = '<p class="notice error" role="alert">Could not load DNS records. Try again shortly.</p>';
+  } else if (records?.length) {
     const rows = records.map(({ name, type, proxied }) =>
-      '<tr><td>' + escapeHtml(name) + '</td><td>' + escapeHtml(type) + '</td><td>' +
+      '<tr><td><code>' + escapeHtml(name) + '</code></td><td><code>' + escapeHtml(type) + '</code></td><td>' +
       (proxied === null ? 'Unknown' : proxied ? 'Proxied' : 'DNS only') + '</td></tr>').join('');
-    result = rows ? `<table>
-      <caption>First page of DNS records</caption>
-      <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Proxy status</th></tr></thead>
-      <tbody>${rows}</tbody></table>` : '<p>This zone has no DNS records.</p>';
+    result = `<p class="notice" role="status">${records.length} ${records.length === 1 ? 'record' : 'records'} loaded.</p>
+      <details id="records" class="disclosure">
+        <summary>View record details</summary>
+        <div class="disclosure-content">
+          <table>
+            <caption>First page of DNS records</caption>
+            <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Proxy status</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      </details>`;
+  } else if (records) {
+    result = '<p class="notice" role="status">This zone has no DNS records.</p>';
   }
+  const action = '<form action="/private/dns" method="post"><button class="button" type="submit">' +
+    (records ? 'Refresh records' : 'Load records') + '</button></form>';
   return layout('Live DNS records', '', `
-    <header class="doc-header"><div class="wrap">
-      <h1>Live DNS records</h1><p>View up to 25 record names, types, and proxy statuses for the configured Cloudflare zone.</p>
-    </div></header>
-    <div class="catalog wrap prose private-dns">
-      <form action="/private/dns" method="post"><button class="button" type="submit">${records ? 'Refresh records' : 'Load records'}</button></form>
+    <div class="wrap page private-dns">
+      ${documentHeader('Live DNS records', 'Check the first 25 DNS records for the configured zone.', action)}
       ${result}
     </div>`);
 }

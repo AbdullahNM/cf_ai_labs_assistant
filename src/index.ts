@@ -5,8 +5,9 @@ import privateAccess from '../knowledge/private-access.md?raw';
 import css from './site.css?raw';
 import chatScript from './chat.js?raw';
 import tourScript from './tour.js?raw';
+import siteScript from './site.js?raw';
 import { getPrivateDnsConfig, handlePrivateDns, isPrivateDnsOwner, type PrivateDnsEnv } from './private-dns.ts';
-import { catalogPage, documentPage, privateDnsPage } from './site.ts';
+import { assistantPage, catalogPage, documentPage, privateDnsPage, tourPage } from './site.ts';
 import { conceptPath, renderMarkdown } from './markup.ts';
 import { DurableObject } from 'cloudflare:workers';
 import { answerQuestion, parseCatalog, readCatalog, type Source } from './catalog.ts';
@@ -155,13 +156,16 @@ export default {
       return json({ error: 'Not found.' }, 404);
     }
     if (request.method === 'GET') {
-      if (['/', '/labs', '/assistant'].includes(url.pathname)) {
+      if (['/', '/labs', '/assistant', '/tour'].includes(url.pathname)) {
         const showPrivateDns = await isPrivateDnsOwner(request, getPrivateDnsConfig(env));
-        return html(catalogPage(catalog, url.pathname === '/assistant', showPrivateDns));
+        if (url.pathname === '/assistant') return html(assistantPage(showPrivateDns));
+        if (url.pathname === '/tour') return html(tourPage(showPrivateDns));
+        return html(catalogPage(catalog, showPrivateDns));
       }
       if (url.pathname === '/site.css') return new Response(css, { headers: { ...headers, 'Content-Type': 'text/css; charset=utf-8' } });
       if (url.pathname === '/chat.js') return new Response(chatScript, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
       if (url.pathname === '/tour.js') return new Response(tourScript, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
+      if (url.pathname === '/site.js') return new Response(siteScript, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
       const docId = url.pathname === '/guide' ? 'getting-started' : /^\/labs\/([a-z0-9-]+)$/.exec(url.pathname)?.[1];
       if (docId) {
         const concept = readCatalog(catalog, docId);

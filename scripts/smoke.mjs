@@ -10,6 +10,8 @@ assert.match(home, /Explore the labs/);
 assert.match(home, /<dialog id="chat-dialog"/);
 assert.match(home, /<dialog id="tour-dialog"/);
 assert.match(home, /href="\/guide"/);
+assert.match(home, /href="\/tour"/);
+assert.match(home, /<select id="appearance"/);
 assert.match(home, /href="\/labs\/gossip"/);
 assert.match(page.headers.get('Content-Security-Policy'), /default-src 'self'/);
 const guide = await fetch(new URL('/guide', base));
@@ -18,18 +20,26 @@ assert.match(await guide.text(), /href="\/labs\/add-worker"/);
 const doc = await fetch(new URL('/labs/add-worker', base));
 assert.equal(doc.status, 200);
 const runbook = await doc.text();
+assert.match(runbook, /id="steps"/);
+assert.match(runbook.match(/<section id="steps"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? '',
+  /configure Cloudflare Access before attaching the Worker Custom Domain/);
+assert.match(runbook, /<details id="details" class="disclosure">/);
 assert.match(runbook, /href="\/assistant\?ask=/);
 assert.match(runbook, /data-chat-open/);
 assert.match(runbook, /<dialog id="chat-dialog"/);
 const assistantPage = await fetch(new URL('/assistant', base));
 const assistant = await assistantPage.text();
 assert.match(assistant, /data-open-assistant/);
+assert.match(assistant, /<h1>Ask the Lab Assistant<\/h1>/);
+const tour = await fetch(new URL('/tour', base));
+assert.equal(tour.status, 200);
+assert.match(await tour.text(), /href="\/\?tour=1"/);
 assert.doesNotMatch(assistant, /href="\/private\/dns"/);
 for (const method of ['GET', 'POST']) {
   const privateDns = await fetch(new URL('/private/dns', base), { method, headers: { Origin: base.origin } });
   assert.equal(privateDns.status, 404);
 }
-for (const script of ['chat.js', 'tour.js']) {
+for (const script of ['chat.js', 'tour.js', 'site.js']) {
   const asset = await fetch(new URL('/' + script, base));
   assert.equal(asset.status, 200);
   assert.match(asset.headers.get('Content-Type'), /javascript/);

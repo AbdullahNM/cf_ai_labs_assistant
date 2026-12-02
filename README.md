@@ -1,14 +1,14 @@
 # Lab Assistant
 
-Browse sample lab documentation at `/`, take the guided tour, or open the Lab Assistant from any lab page. The beginner guide is at `/guide`. The [OKF v0.3 bundle](knowledge/index.md) is the catalog and runbook source. The Worker retrieves candidate passages from published pages and asks the configured model which passages answer the question. It renders the selected passages with source links. A Durable Object keeps the last six exchanges for each browser session so short follow-ups can reuse the last cited topic.
+Browse sample labs at `/`, follow the beginner guide at `/guide`, or start the guided walkthrough at `/tour`. Runbooks put steps first and show technical details on request. Open the Lab Assistant from any lab page or visit `/assistant` directly. The [OKF v0.3 bundle](knowledge/index.md) is the catalog and runbook source. The Worker asks the configured model which published passages answer the question and renders them with source links. A Durable Object keeps the last six exchanges for each browser session so short follow-ups can reuse the last cited topic.
 
 This repository is public. Keep private lab notes outside its checkout. To publish a reviewed, synthetic entry, add it to the OKF bundle and explicitly include it in the catalog in `src/index.ts`. The website serves rendered lab pages and the guide. The same published entries supply the assistant's reference material.
 
 ## See it in use
 
-[![Merchant Infra Labs catalog with the beginner guide, access diagram and three lab entries](docs/demo/catalog.png)](docs/demo/labs-assistant-demo.mp4)
+[![Merchant Infra Labs catalog with the beginner guide and list of sample labs](docs/demo/catalog.png)](docs/demo/labs-assistant-demo.mp4)
 
-[Watch the 20-second walkthrough](docs/demo/labs-assistant-demo.mp4). The clip shows the guided tour, a runbook, and a source-backed answer in the chat popup. It uses the sample catalog in mock mode.
+[Watch the walkthrough](docs/demo/labs-assistant-demo.mp4). The clip shows the guided tour, a runbook's technical details, and a source-backed answer in the chat popup. It uses the sample catalog in mock mode.
 
 ## Architecture
 
