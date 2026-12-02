@@ -79,6 +79,89 @@ test('the sign-in example selects the published private access lab', async () =>
   assert.deepEqual(answer.sources.map(({ id }) => id), ['private-access']);
 });
 
+test('natural questions retrieve the published pages that cover them', async () => {
+  const examples = [
+    ['How do I add a lab?', 'add-worker'],
+    ['How do I verify TLS?', 'add-worker', /Verify the hostname, TLS/],
+    ['How do I check hostname routing?', 'private-access', /verify the tunnel status, hostname routing/],
+    ['What happens if messages are dropped?', 'gossip', /packet loss to simulate dropped messages/],
+    ['Where do I start?', 'getting-started'],
+    ['Show me the guide', 'getting-started'],
+    ['Which labs are public?', 'gossip'],
+    ['How do I verify access?', 'private-access', /check that HTTPS works/],
+    ['What is connect.example.com?', 'private-access'],
+  ];
+  for (const [content, id, evidence] of examples) {
+    const answer = await answerQuestion(catalog, [{ role: 'user', content }], {});
+    assert.deepEqual(answer.sources.map(source => source.id), [id], content);
+    if (evidence) assert.match(answer.content, evidence, content);
+  }
+});
+
+test('body terms and ordinary referential questions do not reopen unrelated queries', async () => {
+  const env = { LLM_PROVIDER: 'openrouter', LLM_API_KEY: 'test-key' };
+  const prior = [
+    { role: 'user', content: 'How do I add a lab?' },
+    { role: 'assistant', content: 'Build locally.', sources: [{ id: 'add-worker' }] },
+  ];
+  for (const content of ['How do I verify my bank account?', 'How do I access my medical records?', 'Where do I start my passport application?']) {
+    const answer = await answerQuestion(catalog, [...prior, { role: 'user', content }], env,
+      () => assert.fail('Unrelated questions must not leave the Worker'));
+    assert.equal(answer.outcome, 'no_match', content);
+  }
+  const followup = await answerQuestion(catalog, [...prior, { role: 'user', content: 'How do I verify it?' }], {});
+  assert.deepEqual(followup.sources.map(source => source.id), ['add-worker']);
+});
+
+test('live catalog listing keeps one valid excerpt per published lab', async () => {
+  const thirdLab = parseCatalog([{
+    id: 'third-lab', text: '---\ntype: Lab\ntitle: Third Lab\n---\n\nThird lab first excerpt.\n\nAnother example.',
+  }]);
+  const env = { LLM_PROVIDER: 'openrouter', LLM_API_KEY: 'test-key' };
+  const answer = await answerQuestion([...catalog, ...thirdLab], [{ role: 'user', content: 'Can you list all the available labs?' }],
+    env, async () => Response.json({ choices: [{ message: { content:
+      '["gossip:1","gossip:1","not-published:1","private-access:1","third-lab:1","third-lab:2"]',
+    } }] }));
+  assert.deepEqual(answer.sources.map(source => source.id), ['gossip', 'private-access', 'third-lab']);
+  assert.match(answer.content, /Third lab first excerpt/);
+  assert.doesNotMatch(answer.content, /Another example|not-published/);
+});
+
+test('the catalog index includes the guide and runbook alongside labs', async () => {
+  const answer = await answerQuestion(catalog, [{ role: 'user', content: 'Show me the catalog index' }], {});
+  assert.deepEqual(answer.sources.map(source => source.id).sort(), files.slice(1).sort());
+  assert.equal(answer.sources.find(source => source.id === 'getting-started')?.url, '/guide');
+});
+
+test('ordinary live answers accept valid passage IDs while bounding output to two passages', async () => {
+  const env = { LLM_PROVIDER: 'openrouter', LLM_API_KEY: 'test-key' };
+  const answer = await answerQuestion(catalog, [{ role: 'user', content: 'How do I add a Worker?' }], env,
+    async () => Response.json({ choices: [{ message: { content:
+      '["add-worker:1","fabricated","add-worker:1","add-worker:2","add-worker:3"]',
+    } }] }));
+  assert.deepEqual(answer.sources.map(source => source.id), ['add-worker']);
+  assert.match(answer.content, /Build the Worker locally/);
+  assert.match(answer.content, /Review the target account and domain/);
+  assert.doesNotMatch(answer.content, /For an OCI-hosted example|fabricated/);
+});
+
+test('mock and live follow-ups prefer relevant passages the assistant has not shown', async () => {
+  const messages = [{ role: 'user', content: 'Explain the Gossip simulator.' }];
+  const first = await answerQuestion(catalog, messages, {});
+  messages.push({ role: 'assistant', ...first }, { role: 'user', content: 'What next?' });
+  const next = await answerQuestion(catalog, messages, {});
+  assert.match(next.content, /Run a baseline with no packet loss/);
+  assert.doesNotMatch(next.content, /represents a public, static lab/);
+  const env = { LLM_PROVIDER: 'openrouter', LLM_API_KEY: 'test-key' };
+  const liveNext = await answerQuestion(catalog, messages, env, async (_url, { body }) => {
+    assert.match(JSON.parse(body).messages[0].content, /Prefer passages.*not already shown/);
+    return Response.json({ choices: [{ message: { content: '["gossip:1","gossip:2"]' } }] });
+  });
+  assert.equal(liveNext.content, next.content);
+  messages.push({ role: 'assistant', ...next }, { role: 'user', content: 'Tell me more.' });
+  assert.match((await answerQuestion(catalog, messages, {})).content, /Higher fanout can improve coverage/);
+});
+
 test('a new topic takes priority and a no-match clears prior follow-up context', async () => {
   const turns = [
     { role: 'user', content: 'How do I add a Worker?' },
