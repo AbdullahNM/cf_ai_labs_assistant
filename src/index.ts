@@ -120,7 +120,7 @@ export class Session extends DurableObject<Env> {
 }
 
 async function readQuestion(request: Request) {
-  if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json' || !request.body) return '';
+  if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json' || !request.body) return '';
   const reader = request.body.getReader();
   const decoder = new TextDecoder();
   let text = '';

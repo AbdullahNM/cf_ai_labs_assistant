@@ -264,3 +264,72 @@ test('an unrelated question does not use the live model even when it starts with
   assert.match(answer.content, /sample catalog does not cover/i);
   assert.deepEqual(answer.sources, []);
 });
+
+test('HTTP transport failures fall back to the published catalog without retrying', async () => {
+  const messages = [{ role: 'user', content: 'How do I add a Worker?' }];
+  const env = { LLM_PROVIDER: 'openrouter', LLM_API_KEY: 'synthetic-test-key' };
+  let calls = 0;
+  const answer = await answerQuestion(catalog, messages, env, async () => {
+    calls++;
+    throw new TypeError('Synthetic socket message');
+  });
+  assert.equal(calls, 1);
+  assert.equal(answer.outcome, 'upstream_fallback');
+  assert.equal(answer.upstreamCode, 'upstream_fetch_failed');
+  assert.equal(answer.upstreamStatus, undefined);
+  assert.deepEqual(answer.sources.map(({ id }) => id), ['add-worker']);
+  assert.doesNotMatch(answer.content, /socket message/);
+});
+
+test('known transient native inference errors fall back without calling another route', async () => {
+  const messages = [{ role: 'user', content: 'How do I add a Worker?' }];
+  const transient = [
+    [new Error('InferenceUpstreamError: 3040: synthetic capacity details'), 429],
+    [new Error('3007: synthetic timeout details'), 408],
+    [new Error('AiGatewayError: 7005: synthetic gateway details'), 503],
+    [Object.assign(new Error('synthetic binding details'), { status: 502 }), 502],
+  ];
+  for (const [error, status] of transient) {
+    let calls = 0;
+    const env = {
+      LLM_PROVIDER: 'workers-ai', LLM_ZDR: 'false', LLM_AI_GATEWAY_ID: 'lab-gateway',
+      AI: { run: async () => { calls++; throw error; } },
+    };
+    const answer = await answerQuestion(catalog, messages, env, () => assert.fail('Unexpected HTTP fallback'));
+    assert.equal(calls, 1);
+    assert.equal(answer.outcome, 'upstream_fallback');
+    assert.equal(answer.upstreamStatus, status);
+    assert.deepEqual(answer.sources.map(({ id }) => id), ['add-worker']);
+    assert.doesNotMatch(answer.content, /synthetic .* details/);
+  }
+});
+
+test('permanent and unknown native inference errors retain sanitized failures', async () => {
+  const messages = [{ role: 'user', content: 'How do I add a Worker?' }];
+  for (const error of [
+    new Error('AiGatewayError: 7003: synthetic invalid model details'),
+    new Error('Unrecognized binding error, trace 503'),
+    Object.assign(new Error('synthetic credentials details'), { status: 401 }),
+  ]) {
+    const env = {
+      LLM_PROVIDER: 'workers-ai', LLM_ZDR: 'false',
+      AI: { run: async () => { throw error; } },
+    };
+    await assert.rejects(answerQuestion(catalog, messages, env), failure =>
+      failure.code === 'upstream_binding_failed' && failure.message === 'Workers AI inference failed.');
+  }
+});
+
+test('an empty response with explicit output truncation uses cited sample excerpts', async () => {
+  const messages = [{ role: 'user', content: 'How do I add a Worker?' }];
+  const env = { LLM_PROVIDER: 'openrouter', LLM_API_KEY: 'synthetic-test-key' };
+  const reply = finish_reason => async () => Response.json({
+    choices: [{ finish_reason, message: { content: '', reasoning: 'Synthetic private reasoning' } }],
+  });
+  const answer = await answerQuestion(catalog, messages, env, reply('length'));
+  assert.equal(answer.outcome, 'upstream_fallback');
+  assert.equal(answer.upstreamCode, 'upstream_output_limit');
+  assert.deepEqual(answer.sources.map(({ id }) => id), ['add-worker']);
+  assert.doesNotMatch(answer.content, /private reasoning/);
+  await assert.rejects(answerQuestion(catalog, messages, env, reply('stop')), { code: 'invalid_response' });
+});

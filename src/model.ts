@@ -96,6 +96,31 @@ function answerText(content: unknown) {
   return content.trim();
 }
 
+// Documented Workers AI and AI Gateway codes for transient binding failures.
+const nativeErrorStatuses = new Map([
+  [3007, 408], [3008, 408], [3036, 429], [3040, 429],
+  [2002, 500], [2018, 429], [7005, 503],
+]);
+
+function nativeErrorStatus(error: unknown) {
+  if (!error || typeof error !== 'object') return undefined;
+  const { status, statusCode, code, message } = error as {
+    status?: unknown; statusCode?: unknown; code?: unknown; message?: unknown;
+  };
+  for (const value of [status, statusCode]) {
+    if (typeof value === 'number' && Number.isInteger(value) && value >= 400 && value <= 599) return value;
+  }
+  // A binding error can have a structured code or a leading "code: detail".
+  const messageCode = typeof message === 'string'
+    ? /^(?:(?:InferenceUpstreamError|AiGatewayError):\s*)?(\d{4}):/.exec(message)?.[1]
+    : undefined;
+  for (const value of [code, messageCode]) {
+    if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d{4}$/.test(value))) continue;
+    const documentedStatus = nativeErrorStatuses.get(Number(value));
+    if (documentedStatus !== undefined) return documentedStatus;
+  }
+}
+
 async function askWorkersAi(config: WorkersAiConfig, messages: Message[]) {
   const { ai, model, gatewayId } = config;
   const inputs = { messages, max_tokens: MAX_OUTPUT_TOKENS };
@@ -104,8 +129,9 @@ async function askWorkersAi(config: WorkersAiConfig, messages: Message[]) {
   let payload: { response?: unknown } | null;
   try {
     payload = await ai.run(model, inputs, { signal, gateway });
-  } catch {
-    throw new ModelError(signal.aborted ? 'upstream_timeout' : 'upstream_binding_failed', 'Workers AI inference failed.');
+  } catch (error) {
+    if (signal.aborted) throw new ModelError('upstream_timeout', 'Workers AI inference failed.');
+    throw new ModelError('upstream_binding_failed', 'Workers AI inference failed.', nativeErrorStatus(error));
   }
   return answerText(payload?.response);
 }
@@ -128,9 +154,17 @@ export async function askModel(env: ModelEnv, messages: Message[], send: typeof 
     throw new ModelError(signal.aborted ? 'upstream_timeout' : 'upstream_fetch_failed', 'Could not reach the model provider.');
   }
   if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
     const code = response.status >= 300 && response.status < 400 ? 'upstream_redirect' : 'upstream_http_error';
     throw new ModelError(code, 'Model request failed (HTTP ' + response.status + ').', response.status);
   }
-  const payload = await response.json().catch(() => null) as { choices?: { message?: { content?: unknown } }[] } | null;
-  return answerText(payload?.choices?.[0]?.message?.content);
+  const payload = await response.json().catch(() => null) as {
+    choices?: { finish_reason?: unknown; message?: { content?: unknown } }[];
+  } | null;
+  const choice = payload?.choices?.[0];
+  const content = choice?.message?.content;
+  if (choice?.finish_reason === 'length' && (content == null || typeof content === 'string' && !content.trim())) {
+    throw new ModelError('upstream_output_limit', 'The model reached its output limit without an answer.');
+  }
+  return answerText(content);
 }

@@ -62,10 +62,25 @@ if (dialog instanceof HTMLDialogElement && form instanceof HTMLFormElement &&
     scrollToLatest();
   }
 
+  const requestFailed = 'The chat service could not respond. Try again.';
+  const signInRequired = 'Reload the page and sign in again to continue.';
+  const validTurn = turn => typeof turn?.content === 'string' && ['user', 'assistant'].includes(turn.role);
+
   async function request(options) {
-    const response = await fetch('/api/chat', options);
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Request failed.');
+    const response = await fetch('/api/chat', { ...options, redirect: 'manual' })
+      .catch(() => { throw new Error(requestFailed); });
+    const needsSignIn = response.type === 'opaqueredirect' || response.status === 401 || response.status === 403 ||
+      (response.status >= 300 && response.status < 400);
+    const fallback = needsSignIn ? signInRequired : requestFailed;
+    const failure = message => Object.assign(new Error(message), { needsSignIn });
+    const contentType = response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+    if (contentType !== 'application/json') throw failure(fallback);
+    const result = await response.json().catch(() => null);
+    if (!response.ok) throw failure(typeof result?.error === 'string' && result.error ? result.error : fallback);
+    const valid = options?.method === 'POST'
+      ? validTurn(result?.assistant) && result.assistant.role === 'assistant'
+      : Array.isArray(result?.turns) && result.turns.every(validTurn);
+    if (!valid) throw new Error(requestFailed);
     return result;
   }
 
@@ -92,17 +107,16 @@ if (dialog instanceof HTMLDialogElement && form instanceof HTMLFormElement &&
   async function loadHistory() {
     if (historyLoaded) return;
     if (historyRequest) return historyRequest;
-    historyRequest = request().then(history => {
+    const pending = request({ signal: AbortSignal.timeout(5_000) }).then(history => {
+      if (historyRequest !== pending) return;
+      turns.replaceChildren();
       history.turns.forEach(addTurn);
       historyLoaded = true;
-    }).catch(error => {
-      feedback.textContent = error instanceof Error ? error.message : 'Could not load the conversation.';
-      historyRequest = null;
     }).finally(() => {
-      if (!historyLoaded) historyRequest = null;
-      if (dialog.open) scrollToLatest();
+      if (historyRequest === pending) historyRequest = null;
     });
-    return historyRequest;
+    historyRequest = pending;
+    return pending;
   }
 
   function openChat(trigger, suggested = '') {
@@ -111,7 +125,11 @@ if (dialog instanceof HTMLDialogElement && form instanceof HTMLFormElement &&
       dialog.showModal();
     }
     if (suggested) question.value = suggested.slice(0, question.maxLength || 1500);
-    void loadHistory();
+    if (!busy) {
+      void loadHistory().catch(error => {
+        if (!busy && !historyLoaded) feedback.textContent = error.message;
+      });
+    }
   }
 
   dialog.addEventListener('close', () => {
@@ -126,6 +144,9 @@ if (dialog instanceof HTMLDialogElement && form instanceof HTMLFormElement &&
     const message = question.value.trim();
     if (!message) return;
     void run(async () => {
+      await loadHistory().catch(error => {
+        if (error.needsSignIn) throw error;
+      });
       const { assistant } = await request({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -141,6 +162,8 @@ if (dialog instanceof HTMLDialogElement && form instanceof HTMLFormElement &&
   clearButton?.addEventListener('click', () => {
     void run(async () => {
       await request({ method: 'DELETE' });
+      historyRequest = null;
+      historyLoaded = true;
       turns.replaceChildren();
       if (dialog.open) question.focus();
     }, 'Clearing the conversation…');
