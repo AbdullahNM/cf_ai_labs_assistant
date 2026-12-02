@@ -43,7 +43,7 @@ npm run build
 npm run smoke
 ```
 
-Run the smoke check with the mock dev server running. Pass a different origin to smoke if you changed the port. The dev terminal emits JSON lines for completed chats, catalog misses, and failures. The logs include the model, duration, and relevant upstream status. They omit request and response content. A temporary inference timeout, HTTP 429, or upstream HTTP 5xx returns labeled sample excerpts when a topic matched. The assistant makes one inference attempt on the configured route.
+Run the smoke check with the mock dev server running. Pass a different origin to smoke if you changed the port. The dev terminal emits JSON lines for completed chats, catalog misses, and failures. The logs include the model, duration, and relevant upstream status. They omit request and response content. Temporary inference failures return labeled sample excerpts when a topic matched. This covers timeouts, rate limits, service errors, transport failures and responses that explicitly reached the output limit without an answer. The assistant makes one inference attempt on the configured route.
 
 ### Dependency install policy
 

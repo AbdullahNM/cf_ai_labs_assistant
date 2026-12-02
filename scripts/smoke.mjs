@@ -45,9 +45,9 @@ for (const path of ['/knowledge/index.md', '/knowledge/add-worker.md', '/knowled
   assert.ok([403, 404].includes(response.status), path + ' returned ' + response.status);
 }
 
-const post = (message, cookie, origin = base.origin) => fetch(api, {
+const post = (message, cookie, origin = base.origin, contentType = 'application/json') => fetch(api, {
   method: 'POST',
-  headers: { Origin: origin, Cookie: cookie ?? '', 'Content-Type': 'application/json' },
+  headers: { Origin: origin, Cookie: cookie ?? '', 'Content-Type': contentType },
   body: JSON.stringify({ message }),
 });
 const greeting = await post('Hello!');
@@ -58,7 +58,7 @@ assert.deepEqual(welcome.sources, []);
 const setCookie = greeting.headers.get('Set-Cookie');
 assert.match(setCookie, /HttpOnly; SameSite=Strict/);
 const cookie = setCookie.split(';')[0];
-const first = await post('How do I add a Worker?', cookie);
+const first = await post('How do I add a Worker?', cookie, base.origin, 'Application/JSON ; Charset=UTF-8');
 assert.equal(first.status, 200, await first.clone().text());
 const turn = (await first.json()).assistant;
 assert.ok(turn.sources.some(source => source.id === 'add-worker'));

@@ -77,8 +77,8 @@ function selectIds(content: string, allowed: string[]) {
 }
 
 function transient(error: unknown): error is ModelError {
-  return error instanceof ModelError && (error.code === 'upstream_timeout' ||
-    error.status === 429 || (error.status !== undefined && error.status >= 500 && error.status <= 599));
+  return error instanceof ModelError && (error.code === 'upstream_timeout' || error.code === 'upstream_fetch_failed' ||
+    error.code === 'upstream_output_limit' || error.status === 408 || error.status === 429 || (error.status !== undefined && error.status >= 500 && error.status <= 599));
 }
 
 function sourcesFor(concepts: Pick<Concept, 'id' | 'title'>[]): Source[] {

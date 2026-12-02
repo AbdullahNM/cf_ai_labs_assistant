@@ -163,3 +163,13 @@ test('Workers AI passes an abort signal to inference and reports a timeout', asy
     } },
   }, messages, noHttp), { code: 'upstream_timeout' });
 });
+
+test('rejecting an HTTP response cancels its unused body and preserves its status', async () => {
+  let cancelled = false;
+  const body = new ReadableStream({ cancel: () => { cancelled = true; } });
+  await assert.rejects(
+    askModel({ LLM_API_KEY: key }, messages, async () => new Response(body, { status: 429 })),
+    error => error.code === 'upstream_http_error' && error.status === 429,
+  );
+  assert.equal(cancelled, true);
+});
