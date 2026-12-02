@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+
+const base = new URL(process.argv[2] ?? 'http://127.0.0.1:8787');
+const api = new URL('/api/chat', base);
+const page = await fetch(base);
+assert.equal(page.status, 200);
+assert.match(await page.text(), /Cloudflare Labs Assistant/);
+
+const post = (message, cookie, origin = base.origin) => fetch(api, {
+  method: 'POST',
+  headers: { Origin: origin, Cookie: cookie ?? '', 'Content-Type': 'application/json' },
+  body: JSON.stringify({ message }),
+});
+const first = await post('How do I add a Worker?');
+assert.equal(first.status, 200, await first.clone().text());
+const setCookie = first.headers.get('Set-Cookie');
+assert.match(setCookie, /HttpOnly; SameSite=Strict/);
+const cookie = setCookie.split(';')[0];
+const turn = (await first.json()).assistant;
+assert.ok(turn.sources.some(source => source.id === 'add-worker'));
+for (const source of turn.sources) {
+  const link = await fetch(new URL(source.url, base));
+  assert.equal(link.status, 200);
+  assert.match(await link.text(), /type:/);
+}
+const read = async headers => (await (await fetch(api, { headers })).json()).turns;
+assert.equal((await read({ Cookie: cookie })).length, 2);
+assert.deepEqual(await read({}), []);
+assert.equal((await post('And what about that?', cookie)).status, 200);
+assert.equal((await read({ Cookie: cookie })).length, 4);
+const rejected = await post('Can I submit from another website?', cookie, 'https://other.example');
+assert.equal(rejected.status, 403);
+const cleared = await fetch(api, { method: 'DELETE', headers: { Cookie: cookie, Origin: base.origin } });
+assert.equal(cleared.status, 200);
+assert.deepEqual(await read({ Cookie: cookie }), []);
+console.log('Local Worker smoke passed: UI, sources, follow-up, refresh persistence, isolation, origin check and clear.');
