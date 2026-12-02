@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 
 const base = new URL(process.argv[2] ?? 'http://127.0.0.1:8787');
 const api = new URL('/api/chat', base);
@@ -28,7 +29,12 @@ for (const script of ['chat.js', 'tour.js']) {
   assert.match(asset.headers.get('Content-Type'), /javascript/);
 }
 assert.doesNotMatch(home, /href="\/knowledge\//);
-for (const path of ['/knowledge/index.md', '/knowledge/add-worker.md', '/knowledge/gossip.md?raw', '/labs/unpublished']) {
+const unpublishedFixture = await readFile(new URL('../knowledge/unpublished.md', import.meta.url), 'utf8');
+assert.match(unpublishedFixture, /^title: Unpublished catalog fixture$/m);
+assert.doesNotMatch(home, /Unpublished catalog fixture|href="\/labs\/unpublished"/);
+const unpublished = await fetch(new URL('/labs/unpublished', base));
+assert.equal(unpublished.status, 404);
+for (const path of ['/knowledge/index.md', '/knowledge/add-worker.md', '/knowledge/gossip.md?raw', '/knowledge/unpublished.md']) {
   const response = await fetch(new URL(path, base));
   assert.ok([403, 404].includes(response.status), path + ' returned ' + response.status);
 }
@@ -60,6 +66,11 @@ assert.equal(persisted[0].html, undefined);
 assert.deepEqual(await read({}), []);
 assert.equal((await post('And what about that?', cookie)).status, 200);
 assert.equal((await read({ Cookie: cookie })).length, 4);
+const listing = await post('Which labs are available?', cookie);
+assert.equal(listing.status, 200);
+const labList = (await listing.json()).assistant;
+assert.ok(labList.sources.every(source => source.id !== 'unpublished'));
+assert.doesNotMatch(labList.html, /Unpublished catalog fixture/);
 const rejected = await post('Can I submit from another website?', cookie, 'https://other.example');
 assert.equal(rejected.status, 403);
 const cleared = await fetch(api, { method: 'DELETE', headers: { Cookie: cookie, Origin: base.origin } });
