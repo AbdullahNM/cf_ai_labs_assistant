@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { renderMarkdown, splitDocument } from '../src/markup.ts';
+import { readDocumentStep, renderMarkdown, splitDocument } from '../src/markup.ts';
 
 test('renders a numbered reply with emphasis and inline code', () => {
   const html = renderMarkdown('1. **Build locally** – run `npm run dev`.\n2. **Verify** – check the hostname.');
@@ -33,4 +33,13 @@ test('promotes top-level steps and leaves technical values and other sections in
 test('keeps a document with no numbered steps readable at the top level', () => {
   const guide = 'Intro.\n\n## Pick a lab\n\n[Open the lab](./gossip.md)';
   assert.deepEqual(splitDocument(guide), { steps: guide, details: '' });
+});
+
+test('reads displayed ordinals from the primary list and skips nested and later lists', () => {
+  const document = '## Steps\r\n\r\n3. First.\r\n   1. Nested.\r\n1. Second.\r\n   Continue here.\r\n' +
+    '\r\n## Additional notes\r\n\r\n5. Separate list.';
+  assert.equal(readDocumentStep(document, 2), undefined);
+  assert.equal(readDocumentStep(document, 4), '4. Second.\n   Continue here.');
+  assert.equal(readDocumentStep(document, 5), undefined);
+  assert.match(renderMarkdown(readDocumentStep(document, 4)), /<ol start="4">/);
 });

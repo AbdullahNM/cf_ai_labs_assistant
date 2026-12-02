@@ -88,6 +88,7 @@ test('natural questions retrieve the published pages that cover them', async () 
     ['Where do I start?', 'getting-started'],
     ['Show me the guide', 'getting-started'],
     ['Which labs are public?', 'gossip'],
+    ['Is there a private lab?', 'private-access', /Access is restricted to approved users/],
     ['How do I verify access?', 'private-access', /check that HTTPS works/],
     ['What is connect.example.com?', 'private-access'],
   ];
@@ -95,6 +96,36 @@ test('natural questions retrieve the published pages that cover them', async () 
     const answer = await answerQuestion(catalog, [{ role: 'user', content }], {});
     assert.deepEqual(answer.sources.map(source => source.id), [id], content);
     if (evidence) assert.match(answer.content, evidence, content);
+  }
+});
+
+test('a TLS definition question links to the runbook and states its limit', async () => {
+  const env = { LLM_PROVIDER: 'openrouter', LLM_API_KEY: 'test-key' };
+  const answer = await answerQuestion(catalog, [{ role: 'user', content: 'What is TLS?' }], env,
+    () => assert.fail('A model is unnecessary for a documented limitation'));
+  assert.match(answer.content, /does not define TLS/);
+  assert.deepEqual(answer.sources.map(source => source.url), ['/labs/add-worker']);
+  assert.equal(answer.outcome, 'insufficient_evidence');
+});
+
+test('a numbered follow-up returns the exact cited runbook step and declines missing ordinals', async () => {
+  const user = { role: 'user', content: 'How do I add a lab?' };
+  const initial = await answerQuestion(catalog, [user], {});
+  const previous = { role: 'assistant', ...initial };
+  const env = { LLM_PROVIDER: 'openrouter', LLM_API_KEY: 'test-key' };
+  const ask = content => answerQuestion(catalog, [user, previous, { role: 'user', content }], env,
+    () => assert.fail('Numbered steps should come directly from the published page'));
+  const step = await ask('What about step 3?');
+  assert.match(step.content, /3\. Review the target account and domain\. For a private lab, configure Cloudflare Access/);
+  assert.doesNotMatch(step.content, /Run the local development server|Verify the hostname, TLS/);
+  assert.deepEqual(step.sources.map(source => source.url), ['/labs/add-worker']);
+  assert.deepEqual(await ask('How do I do step 3?'), step);
+  for (const question of ['What about step 99?', 'What about step 0?', 'What about step -1?']) {
+    const missing = await ask(question);
+    assert.equal(missing.outcome, 'insufficient_evidence');
+    assert.match(missing.content, /does not have a step/);
+    assert.doesNotMatch(missing.content, /Review the target account and domain/);
+    assert.deepEqual(missing.sources.map(source => source.url), ['/labs/add-worker']);
   }
 });
 
