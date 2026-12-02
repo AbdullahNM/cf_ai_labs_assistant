@@ -1,3 +1,7 @@
+import addWorker from '../knowledge/add-worker.md?raw';
+import gettingStarted from '../knowledge/getting-started.md?raw';
+import gossip from '../knowledge/gossip.md?raw';
+import privateAccess from '../knowledge/private-access.md?raw';
 import css from './site.css?raw';
 import chatScript from './chat.js?raw';
 import tourScript from './tour.js?raw';
@@ -13,9 +17,13 @@ type Env = ModelEnv & PrivateDnsEnv & {
   SESSIONS: DurableObjectNamespace<Session>;
 };
 
-const documents = Object.entries(import.meta.glob<string>('../knowledge/*.md', { eager: true, query: '?raw', import: 'default' }))
-  .map(([path, text]) => ({ id: path.split('/').at(-1)!.slice(0, -3), text }));
-const catalog = parseCatalog(documents.filter(doc => doc.id !== 'index'));
+// Publication is opt-in. Pages, retrieval and model context all use this list.
+const catalog = parseCatalog([
+  { id: 'add-worker', text: addWorker },
+  { id: 'getting-started', text: gettingStarted },
+  { id: 'gossip', text: gossip },
+  { id: 'private-access', text: privateAccess },
+]);
 
 const SESSION_AGE = 86_400_000;
 const COOKIE = 'labs_session';
@@ -151,10 +159,6 @@ export default {
       if (docId) {
         const concept = readCatalog(catalog, docId);
         if (concept) return html(documentPage(concept, await isPrivateDnsOwner(request, getPrivateDnsConfig(env))));
-      }
-      if (url.pathname.startsWith('/knowledge/')) {
-        const document = documents.find(doc => url.pathname === '/knowledge/' + doc.id + '.md');
-        if (document) return new Response(document.text, { headers: { ...headers, 'Content-Type': 'text/plain; charset=utf-8' } });
       }
     }
     if (url.pathname !== '/api/chat') return json({ error: 'Not found.' }, 404);

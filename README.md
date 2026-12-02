@@ -2,6 +2,8 @@
 
 Browse sample lab documentation at `/`, take the guided tour, or open the Lab Assistant from any lab page. The beginner guide is at `/guide`. The [OKF v0.3 bundle](knowledge/index.md) is the catalog and runbook source. A Worker searches and reads the catalog through local read-only tools, calls the selected model, and renders the reply as Markdown. A Durable Object keeps the last six exchanges for each browser session.
 
+This repository is public. Keep private lab notes outside its checkout. To publish a reviewed, synthetic entry, add it to the OKF bundle and explicitly include it in the catalog in `src/index.ts`. The website serves rendered lab pages and the guide. The same published entries supply the assistant's reference material.
+
 ## See it in use
 
 [![Merchant Infra Labs catalog with the beginner guide, access diagram and three lab entries](docs/demo/catalog.png)](docs/demo/labs-assistant-demo.mp4)

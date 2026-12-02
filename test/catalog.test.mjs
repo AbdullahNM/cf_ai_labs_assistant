@@ -8,9 +8,11 @@ const files = ['index', 'gossip', 'private-access', 'add-worker', 'getting-start
 const markdown = await Promise.all(files.map(name => readFile(new URL(name + '.md', bundle), 'utf8')));
 const catalog = parseCatalog(markdown.slice(1).map((text, i) => ({ id: files[i + 1], text })));
 
-test('the OKF index links to every concept and the bundle has no broken internal links', async () => {
+test('the OKF index links to every published concept and the bundle has no broken internal links', async () => {
   assert.match(markdown[0], /okf_version: "0.3"/);
-  assert.deepEqual((await readdir(bundle)).sort(), files.map(name => name + '.md').sort());
+  const unpublishedFixture = 'unpublished.md';
+  assert.deepEqual((await readdir(bundle)).sort(), [...files.map(name => name + '.md'), unpublishedFixture].sort());
+  assert.ok(!markdown[0].includes('./' + unpublishedFixture));
   for (const concept of catalog) assert.ok(markdown[0].includes('./' + concept.id + '.md'));
   for (const doc of markdown) {
     for (const link of doc.matchAll(/\]\(\.\/([^\s)]+)\)/g)) {
