@@ -4,7 +4,7 @@ import test from 'node:test';
 import { answerQuestion, parseCatalog } from '../src/catalog.ts';
 
 const bundle = new URL('../knowledge/', import.meta.url);
-const files = ['index', 'gossip', 'private-access', 'add-worker'];
+const files = ['index', 'gossip', 'private-access', 'add-worker', 'getting-started'];
 const markdown = await Promise.all(files.map(name => readFile(new URL(name + '.md', bundle), 'utf8')));
 const catalog = parseCatalog(markdown.slice(1).map((text, i) => ({ id: files[i + 1], text })));
 

@@ -1,0 +1,171 @@
+const dialog = document.querySelector('#chat-dialog');
+const form = document.querySelector('#chat-form');
+const question = document.querySelector('#question');
+const feedback = document.querySelector('#status');
+const turns = document.querySelector('#turns');
+const scroll = document.querySelector('#chat-scroll');
+
+if (dialog instanceof HTMLDialogElement && form instanceof HTMLFormElement &&
+    question instanceof HTMLTextAreaElement && feedback && turns) {
+  const closeButton = dialog.querySelector('[data-chat-close]');
+  const clearButton = dialog.querySelector('[data-clear]');
+  const examples = [...dialog.querySelectorAll('[data-example]')];
+  const controls = [...form.querySelectorAll('button'), ...examples];
+  let opener = null;
+  let historyLoaded = false;
+  let historyRequest = null;
+  let busy = false;
+
+  function scrollToLatest() {
+    const panel = scroll || dialog;
+    panel.scrollTop = panel.scrollHeight;
+  }
+
+  function addTurn(turn) {
+    const article = document.createElement('article');
+    article.className = 'turn';
+    article.dataset.role = turn.role;
+    const label = document.createElement('strong');
+    label.className = 'turn-label';
+    label.textContent = turn.role === 'user' ? 'You' : 'Lab Assistant';
+    const body = document.createElement('div');
+    body.className = 'turn-body prose';
+    // The Worker uses the restricted Markdown renderer for this HTML.
+    if (turn.role === 'assistant' && typeof turn.html === 'string') body.innerHTML = turn.html;
+    else body.textContent = turn.content;
+    article.append(label, body);
+
+    if (Array.isArray(turn.sources) && turn.sources.length) {
+      const citations = document.createElement('div');
+      citations.className = 'sources';
+      const heading = document.createElement('strong');
+      heading.textContent = 'Sources';
+      const list = document.createElement('ul');
+      for (const source of turn.sources) {
+        if (!source || typeof source.title !== 'string' || typeof source.url !== 'string') continue;
+        let url;
+        try { url = new URL(source.url, location.origin); } catch { continue; }
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') continue;
+        const item = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = url.href;
+        link.textContent = source.title;
+        item.append(link);
+        list.append(item);
+      }
+      if (list.childElementCount) {
+        citations.append(heading, list);
+        article.append(citations);
+      }
+    }
+    turns.append(article);
+    scrollToLatest();
+  }
+
+  async function request(options) {
+    const response = await fetch('/api/chat', options);
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Request failed.');
+    return result;
+  }
+
+  function setBusy(value) {
+    busy = value;
+    for (const control of controls) control.disabled = value;
+  }
+
+  async function run(action, label) {
+    if (busy) return;
+    setBusy(true);
+    feedback.textContent = label;
+    try {
+      await action();
+      feedback.textContent = '';
+    } catch (error) {
+      feedback.textContent = error instanceof Error ? error.message : 'Request failed.';
+    } finally {
+      setBusy(false);
+      if (dialog.open) scrollToLatest();
+    }
+  }
+
+  async function loadHistory() {
+    if (historyLoaded) return;
+    if (historyRequest) return historyRequest;
+    historyRequest = request().then(history => {
+      history.turns.forEach(addTurn);
+      historyLoaded = true;
+    }).catch(error => {
+      feedback.textContent = error instanceof Error ? error.message : 'Could not load the conversation.';
+      historyRequest = null;
+    }).finally(() => {
+      if (!historyLoaded) historyRequest = null;
+      if (dialog.open) scrollToLatest();
+    });
+    return historyRequest;
+  }
+
+  function openChat(trigger, suggested = '') {
+    if (!dialog.open) {
+      opener = trigger instanceof HTMLElement ? trigger : null;
+      dialog.showModal();
+    }
+    if (suggested) question.value = suggested.slice(0, question.maxLength || 1500);
+    void loadHistory();
+  }
+
+  dialog.addEventListener('close', () => {
+    const restore = opener;
+    opener = null;
+    if (restore?.isConnected) restore.focus();
+  });
+
+  closeButton?.addEventListener('click', () => dialog.close());
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const message = question.value.trim();
+    if (!message) return;
+    void run(async () => {
+      const { assistant } = await request({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message }),
+      });
+      addTurn({ role: 'user', content: message });
+      addTurn(assistant);
+      if (question.value.trim() === message) question.value = '';
+      if (dialog.open) question.focus();
+    }, 'Looking up the catalog…');
+  });
+
+  clearButton?.addEventListener('click', () => {
+    void run(async () => {
+      await request({ method: 'DELETE' });
+      turns.replaceChildren();
+      if (dialog.open) question.focus();
+    }, 'Clearing the conversation…');
+  });
+
+  for (const button of examples) {
+    button.addEventListener('click', () => {
+      question.value = button.textContent.trim();
+      question.focus();
+    });
+  }
+
+  document.addEventListener('click', event => {
+    if (!(event instanceof MouseEvent) || event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const trigger = event.target instanceof Element ? event.target.closest('[data-chat-open]') : null;
+    if (!(trigger instanceof HTMLAnchorElement) || trigger.target && trigger.target !== '_self' || trigger.hasAttribute('download')) return;
+    const destination = new URL(trigger.href, location.href);
+    if (destination.origin !== location.origin || destination.pathname !== '/assistant') return;
+    event.preventDefault();
+    openChat(trigger, new URLSearchParams(destination.search).get('ask') || '');
+  });
+
+  const legacy = document.body.hasAttribute('data-open-assistant');
+  if (legacy) {
+    openChat(null, new URLSearchParams(location.search).get('ask') || '');
+  }
+}

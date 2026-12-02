@@ -1,127 +1,52 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Cloudflare Labs Assistant</title>
-  <style>
-    :root { color-scheme: light; font: 16px/1.55 system-ui, sans-serif; color: #192b28; background: #f3f5f0; }
-    body { margin: 0; }
-    main { max-width: 43rem; margin: 0 auto; padding: clamp(1rem, 6vw, 4rem) 1rem; }
-    header { border-top: 4px solid #22664e; padding-top: 1rem; }
-    h1 { margin: 0; font-weight: 680; font-size: clamp(1.8rem, 6vw, 2.7rem); line-height: 1.12; letter-spacing: -.035em; }
-    a { color: #17583f; text-underline-offset: .16em; }
-    #turns { display: grid; gap: .75rem; margin: 1.25rem 0; }
-    article { border: 1px solid #c9d3cc; border-radius: .4rem; background: white; padding: .85rem 1rem; overflow-wrap: anywhere; }
-    article[data-role="user"] { background: #e4eee7; }
-    article p { margin: .3rem 0; white-space: pre-wrap; }
-    article ul { padding-left: 1.15rem; margin: .55rem 0 0; }
-    textarea, button { font: inherit; }
-    textarea { box-sizing: border-box; width: 100%; min-height: 5rem; margin: .25rem 0 .5rem; border: 1px solid #62796d; border-radius: .4rem; padding: .65rem; resize: vertical; }
-    label, strong { font-weight: 650; }
-    .actions { display: flex; gap: .65rem; flex-wrap: wrap; }
-    button { min-height: 44px; padding: .45rem .9rem; border: 1px solid #22664e; border-radius: .35rem; color: white; background: #22664e; cursor: pointer; }
-    button[type="button"] { color: #17583f; background: transparent; }
-    button:disabled { opacity: .55; cursor: wait; }
-    :focus-visible { outline: 3px solid #855016; outline-offset: 2px; }
-    #status { min-height: 1.55em; }
-  </style>
+  <meta name="theme-color" content="#1d201c">
+  <title>{{title}}</title>
+  <link rel="stylesheet" href="/site.css">
 </head>
-<body>
-<main>
-  <header>
-    <h1>Cloudflare Labs Assistant</h1>
-    <p>Ask what’s in the <a href="/knowledge/index.md">sample catalog</a> or how to add a Worker lab.</p>
-  </header>
-  <div id="turns" role="log" aria-label="Conversation"></div>
-  <form>
-    <label for="question">Your question</label>
-    <textarea id="question" maxlength="1500" required placeholder="Which labs require sign-in?"></textarea>
-    <div class="actions">
-      <button type="submit" disabled>Ask</button>
-      <button type="button" disabled>Clear chat</button>
+<body{{bodyAttributes}}>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-device" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M2 20h20m-12-4-1 4m5-4 1 4"/></symbol>
+    <symbol id="i-tunnel" viewBox="0 0 24 24"><path d="M2 19v-5a10 10 0 0 1 20 0v5m-16 0v-5a6 6 0 0 1 12 0v5m-8 0v-5a2 2 0 0 1 4 0v5"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="1.5"/><rect x="3" y="14" width="18" height="7" rx="1.5"/><path d="M6 6.5h2M6 17.5h2"/></symbol>
+    <symbol id="i-network" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.5"/><circle cx="18" cy="5" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m7 11 9-5m-9 7 9 5m2-10v8"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 20V5a2 2 0 0 1 2-2h12v15H7a2 2 0 0 0 0 4h12M9 7h6M9 11h4"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-9l-6 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z"/><path d="M7 9h10M7 12h6"/></symbol>
+  </svg>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header"><div class="wrap topbar">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span> Merchant Infra Labs</a>
+    <nav aria-label="Main navigation">{{nav}}</nav>
+  </div></header>
+  <main id="main" tabindex="-1">{{main}}</main>
+  <footer class="site-footer"><div class="wrap footer-inner"><span>Merchant Infra Labs</span><a href="/knowledge/index.md">Raw OKF index</a></div></footer>
+  <a id="chat-launcher" href="/assistant" data-chat-open data-tour="assistant" aria-haspopup="dialog" aria-controls="chat-dialog"><svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg><span>Lab Assistant</span></a>
+  <noscript><p class="wrap">The Lab Assistant needs JavaScript. You can still read every <a href="/">lab and runbook</a>.</p></noscript>
+  <dialog id="chat-dialog" aria-labelledby="chat-title">
+    <header class="chat-header"><div class="chat-identity"><svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg><h2 id="chat-title">Lab Assistant</h2></div><button class="icon-button" type="button" data-chat-close autofocus aria-label="Close assistant">×</button></header>
+    <div id="chat-scroll">
+      <div class="chat-intro"><h3>What are you working on?</h3><p>Ask about a sample lab or get help following a runbook.</p>
+        <div class="examples"><button type="button" data-example>Which labs require sign-in?</button><button type="button" data-example>How do I add a Worker?</button></div>
+      </div>
+      <div id="turns" role="log" aria-label="Conversation"></div>
     </div>
-  </form>
-  <p id="status" role="status"></p>
-</main>
-<script>
-  const form = document.querySelector('form');
-  const question = document.querySelector('#question');
-  const status = document.querySelector('#status');
-  const turns = document.querySelector('#turns');
-  const buttons = form.querySelectorAll('button');
-
-  function addTurn(turn) {
-    const article = document.createElement('article');
-    article.dataset.role = turn.role;
-    const label = document.createElement('strong');
-    label.textContent = turn.role === 'user' ? 'You' : 'Labs Assistant';
-    const body = document.createElement('p');
-    body.textContent = turn.content;
-    article.append(label, body);
-    if (turn.sources?.length) {
-      const list = document.createElement('ul');
-      for (const source of turn.sources) {
-        const item = document.createElement('li');
-        const link = document.createElement('a');
-        link.href = source.url;
-        link.textContent = source.title;
-        item.append(link);
-        list.append(item);
-      }
-      article.append(list);
-    }
-    turns.append(article);
-  }
-
-  async function request(options) {
-    const response = await fetch('/api/chat', options);
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Request failed.');
-    return result;
-  }
-
-  async function run(action, label) {
-    for (const button of buttons) button.disabled = true;
-    status.textContent = label;
-    try {
-      await action();
-      status.textContent = '';
-    } catch (error) {
-      status.textContent = error.message;
-    } finally {
-      for (const button of buttons) button.disabled = false;
-    }
-  }
-
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    const message = question.value.trim();
-    if (!message) return;
-    void run(async () => {
-      const { assistant } = await request({
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message }),
-      });
-      addTurn({ role: 'user', content: message });
-      addTurn(assistant);
-      if (question.value.trim() === message) question.value = '';
-      question.focus();
-    }, 'Looking up the catalog…');
-  });
-
-  buttons[1].addEventListener('click', () => {
-    void run(async () => {
-      await request({ method: 'DELETE' });
-      turns.replaceChildren();
-      question.focus();
-    }, 'Clearing the conversation…');
-  });
-
-  void run(async () => {
-    const history = await request();
-    history.turns.forEach(addTurn);
-  }, 'Loading the conversation…');
-</script>
+    <form id="chat-form"><label for="question">Your question</label><textarea id="question" rows="2" maxlength="1500" required placeholder="Ask about a lab…"></textarea>
+      <div class="composer-actions"><button type="button" data-clear>Clear chat</button><button class="button" type="submit">Ask <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></button></div>
+      <p id="status" role="status"></p>
+    </form>
+  </dialog>
+  <dialog id="tour-dialog" aria-labelledby="tour-title" aria-describedby="tour-copy">
+    <div class="tour-top"><span data-tour-step></span><button type="button" data-tour-end aria-label="End tour">End tour</button></div>
+    <h2 id="tour-title" tabindex="-1"></h2><p id="tour-copy" data-tour-copy></p>
+    <div class="tour-actions"><button type="button" data-tour-back>Back</button><button class="button" type="button" data-tour-next>Next</button></div>
+  </dialog>
+  <script type="module" src="/chat.js"></script>
+  <script type="module" src="/tour.js"></script>
 </body>
 </html>

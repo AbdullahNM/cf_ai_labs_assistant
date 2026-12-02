@@ -1,6 +1,10 @@
-import page from './page.html?raw';
+import css from './site.css?raw';
+import chatScript from './chat.js?raw';
+import tourScript from './tour.js?raw';
+import { catalogPage, documentPage } from './site.ts';
+import { conceptPath, renderMarkdown } from './markup.ts';
 import { DurableObject } from 'cloudflare:workers';
-import { answerQuestion, parseCatalog, type Source } from './catalog.ts';
+import { answerQuestion, parseCatalog, readCatalog, type Source } from './catalog.ts';
 import { ModelError, type Message, type ModelEnv } from './model.ts';
 
 type Turn = { role: 'user' | 'assistant'; content: string; sources?: Source[] };
@@ -20,6 +24,26 @@ function json(value: unknown, status = 200, extra: HeadersInit = {}) {
   const responseHeaders = new Headers({ ...headers, 'Content-Type': 'application/json' });
   new Headers(extra).forEach((value, name) => responseHeaders.set(name, value));
   return new Response(JSON.stringify(value), { status, headers: responseHeaders });
+}
+
+function presentTurn(turn: Turn) {
+  if (turn.role === 'user') return turn;
+  return {
+    ...turn,
+    html: renderMarkdown(turn.content, true),
+    sources: turn.sources?.flatMap(({ id }) => {
+      const entry = readCatalog(catalog, id);
+      return entry ? [{ id, title: entry.title, url: conceptPath(id) }] : [];
+    }),
+  };
+}
+
+function html(content: string) {
+  return new Response(content, { headers: {
+    ...headers,
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Security-Policy': "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+  } });
 }
 
 export class Session extends DurableObject<Env> {
@@ -102,17 +126,27 @@ async function readQuestion(request: Request) {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (request.method === 'GET' && url.pathname === '/') {
-      return new Response(page, { headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8' } });
-    }
-    if (request.method === 'GET' && url.pathname.startsWith('/knowledge/')) {
-      const document = documents.find(doc => url.pathname === '/knowledge/' + doc.id + '.md');
-      if (document) return new Response(document.text, { headers: { ...headers, 'Content-Type': 'text/plain; charset=utf-8' } });
+    if (request.method === 'GET') {
+      if (url.pathname === '/' || url.pathname === '/labs') return html(catalogPage(catalog));
+      if (url.pathname === '/assistant') return html(catalogPage(catalog, true));
+      if (url.pathname === '/site.css') return new Response(css, { headers: { ...headers, 'Content-Type': 'text/css; charset=utf-8' } });
+      if (url.pathname === '/chat.js') return new Response(chatScript, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
+      if (url.pathname === '/tour.js') return new Response(tourScript, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
+      const docId = url.pathname === '/guide' ? 'getting-started' : /^\/labs\/([a-z0-9-]+)$/.exec(url.pathname)?.[1];
+      if (docId) {
+        const concept = readCatalog(catalog, docId);
+        if (concept) return html(documentPage(concept));
+      }
+      if (url.pathname.startsWith('/knowledge/')) {
+        const document = documents.find(doc => url.pathname === '/knowledge/' + doc.id + '.md');
+        if (document) return new Response(document.text, { headers: { ...headers, 'Content-Type': 'text/plain; charset=utf-8' } });
+      }
     }
     if (url.pathname !== '/api/chat') return json({ error: 'Not found.' }, 404);
     const cookie = request.headers.get('Cookie')?.match(/(?:^|;\s*)labs_session=([0-9a-f-]{36})(?=;|$)/i)?.[1];
     if (request.method === 'GET') {
-      return json({ turns: cookie ? await env.SESSIONS.getByName(cookie).history() : [] });
+      const turns = cookie ? await env.SESSIONS.getByName(cookie).history() : [];
+      return json({ turns: turns.map(presentTurn) });
     }
     if (!['POST', 'DELETE'].includes(request.method)) return json({ error: 'Method not allowed.' }, 405);
     if (request.headers.get('Origin') !== url.origin) return json({ error: 'Origin not allowed.' }, 403);
@@ -125,7 +159,7 @@ export default {
     if (!content) return json({ error: 'Enter a question up to 1,500 characters.' }, 400);
     const id = cookie ?? crypto.randomUUID();
     const result = await env.SESSIONS.getByName(id).chat(content);
-    if (result.status !== 200) return json(result.body, result.status);
-    return json(result.body, 200, { 'Set-Cookie': COOKIE + '=' + id + '; Max-Age=86400' + cookieOptions });
+    if (!result.body.assistant) return json(result.body, result.status);
+    return json({ assistant: presentTurn(result.body.assistant) }, 200, { 'Set-Cookie': COOKIE + '=' + id + '; Max-Age=86400' + cookieOptions });
   },
 } satisfies ExportedHandler<Env>;
