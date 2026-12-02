@@ -20,7 +20,7 @@ npm run build
 npm run smoke
 ```
 
-Run the smoke check with the mock dev server running. Pass a different origin to smoke if you changed the port.
+Run the smoke check with the mock dev server running. Pass a different origin to smoke if you changed the port. The dev terminal emits JSON lines for chat completion and failures, including the model, duration and any upstream HTTP status. Requests and responses are excluded from these logs.
 
 ## Choose a model and provider
 

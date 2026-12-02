@@ -35,7 +35,7 @@ test('a failed strict request never retries without ZDR', async () => {
   await assert.rejects(askModel({ LLM_API_KEY: key }, messages, async (_url, init) => {
     calls++;
     assert.equal(JSON.parse(init.body).provider.zdr, true);
-    assert.equal(init.redirect, 'error');
+    assert.equal(init.redirect, 'manual');
     return new Response('private upstream details', { status: 404 });
   }), /HTTP 404/);
   assert.equal(calls, 1);
@@ -49,4 +49,14 @@ test('strict routing rejects model modifiers that can enable additional services
     LLM_API_KEY: key, LLM_PROVIDER: 'fastrouter', LLM_MODEL: 'deepseek/deepseek-v4.1-flash',
   }), messages);
   assert.equal(request.body.model, 'deepseek/deepseek-v4.1-flash:zdr');
+});
+
+test('redirect responses are rejected without forwarding the secret', async () => {
+  let calls = 0;
+  await assert.rejects(askModel({ LLM_API_KEY: key }, messages, async (_url, init) => {
+    calls++;
+    assert.equal(init.redirect, 'manual');
+    return Response.redirect('https://other.example/api', 307);
+  }), error => error.code === 'upstream_redirect' && error.status === 307);
+  assert.equal(calls, 1);
 });

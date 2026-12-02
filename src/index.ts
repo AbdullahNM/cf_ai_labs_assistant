@@ -1,7 +1,7 @@
 import page from './page.html?raw';
 import { DurableObject } from 'cloudflare:workers';
 import { answerQuestion, parseCatalog, type Source } from './catalog.ts';
-import type { Message, ModelEnv } from './model.ts';
+import { ModelError, type Message, type ModelEnv } from './model.ts';
 
 type Turn = { role: 'user' | 'assistant'; content: string; sources?: Source[] };
 type Env = ModelEnv & {
@@ -43,6 +43,12 @@ export class Session extends DurableObject<Env> {
   async chat(content: string) {
     if (this.writing) return { status: 409, body: { error: 'An answer is already in progress.' } };
     this.writing = true;
+    const started = Date.now();
+    const route = {
+      provider: this.env.LLM_PROVIDER ?? 'mock',
+      model: this.env.LLM_MODEL ?? 'openai/gpt-oss-20b',
+      zdr: this.env.LLM_ZDR !== 'false',
+    };
     try {
       const turns = await this.history();
       const next: Turn = { role: 'user', content };
@@ -51,8 +57,17 @@ export class Session extends DurableObject<Env> {
       const assistant: Turn = { role: 'assistant', ...answer };
       await this.ctx.storage.setAlarm(Date.now() + SESSION_AGE);
       await this.ctx.storage.put('turns', [...turns, next, assistant].slice(-12));
+      console.log(JSON.stringify({ level: 'info', event: 'chat_completed', ...route, duration_ms: Date.now() - started }));
       return { status: 200, body: { assistant } };
-    } catch {
+    } catch (error) {
+      console.log(JSON.stringify({
+        level: 'error',
+        event: 'chat_failed',
+        ...route,
+        duration_ms: Date.now() - started,
+        code: error instanceof ModelError ? error.code : 'unexpected_error',
+        upstream_status: error instanceof ModelError ? error.status : undefined,
+      }));
       return { status: 502, body: { error: 'The model could not answer. Check the provider, key, model and ZDR availability.' } };
     } finally {
       this.writing = false;
