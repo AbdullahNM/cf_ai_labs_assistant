@@ -1,8 +1,8 @@
 const flow = document.querySelector('[data-flow]');
 const board = flow.querySelector('.flow-board');
-const scroll = flow.querySelector('.flow-scroll');
 const nodes = new Map(Array.from(flow.querySelectorAll('[data-flow-node]'), link => [link.dataset.flowNode, link]));
 const edges = Array.from(flow.querySelectorAll('[data-flow-edge]'));
+const edgeLabels = Array.from(flow.querySelectorAll('[data-flow-edge-label]'));
 const outgoing = new Map();
 const incoming = new Map();
 for (const { dataset: { from, to } } of edges) {
@@ -28,8 +28,9 @@ function drawEdges() {
     const middle = start + (end - start) * (splits ? .1 : joins ? .9 : .5);
     const top = from.top - rect.top + 20;
     const bottom = to.top - rect.top + 30;
+    const arrow = Math.min(6, (end - start) / 3);
     const [path, label] = edge.children;
-    path.setAttribute('d', `M ${start} ${top} H ${middle} V ${bottom} H ${end} m -6 -4 l 6 4 -6 4`);
+    path.setAttribute('d', `M ${start} ${top} H ${middle} V ${bottom} H ${end} m -${arrow} -4 l ${arrow} 4 -${arrow} 4`);
     label.setAttribute('x', (start + end) / 2);
     label.setAttribute('y', (splits ? bottom : joins ? top : Math.min(top, bottom)) - 9);
   }
@@ -47,6 +48,7 @@ function highlight() {
   for (const edge of edges) {
     const relevant = routeEdges.has(edge.dataset.flowEdge);
     edge.classList.toggle('on-route', relevant);
+    edgeLabels[Number(edge.dataset.flowEdge)].classList.toggle('on-route', relevant);
     if (relevant) edge.parentElement.append(edge);
   }
 }
@@ -64,17 +66,9 @@ function select(link) {
   drawEdges();
 }
 
-function reveal(link) {
-  const view = scroll.getBoundingClientRect();
-  const rect = link.getBoundingClientRect();
-  if (rect.right > view.right || rect.left < view.left) {
-    scroll.scrollBy({ left: rect.left - view.left - 12, behavior: 'instant' });
-  }
-}
-
 for (const link of nodes.values()) {
-  link.addEventListener('pointerenter', event => {
-    if (event.pointerType === 'touch') return;
+  link.addEventListener('pointermove', event => {
+    if (event.pointerType === 'touch' || hovered === link) return;
     hovered = link;
     highlight();
   });
@@ -100,20 +94,18 @@ for (const link of nodes.values()) {
   });
 }
 
+window.addEventListener('keydown', () => {
+  if (!hovered) return;
+  hovered = undefined;
+  highlight();
+}, { capture: true });
+
 window.addEventListener('popstate', () => {
   const id = new URL(location.href).searchParams.get('node');
   hovered = undefined;
   select(nodes.get(id) ?? nodes.get(flow.dataset.defaultNode));
   if (focused) selected.focus({ preventScroll: true });
-  reveal(selected);
 });
 
 new ResizeObserver(drawEdges).observe(board);
-let viewportWidth = scroll.clientWidth;
-new ResizeObserver(() => {
-  if (viewportWidth === scroll.clientWidth) return;
-  viewportWidth = scroll.clientWidth;
-  reveal(focused ?? selected);
-}).observe(scroll);
 select(selected);
-reveal(selected);

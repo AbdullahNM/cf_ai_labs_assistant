@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { parseCatalog } from '../src/catalog.ts';
 import {
   accessPathHref, accessPathGraph, nodeRoute, renderAccessPath, visibleGraph,
@@ -56,6 +57,60 @@ test('render one expanded published sample card and stable links by node ID', as
   assert.match(html, /href="\/labs\/private-access#access-path"/);
   assert.match(html, /connect\.example\.com/);
   assert.match(html, /aria-describedby="flow-connections-cloudflare-tunnel"/);
+  assert.match(html, /<span class="flow-short">connect<\/span>/);
+  assert.equal([...html.matchAll(/data-flow-edge-label=/g)].length, 3);
   assert.match(renderAccessPath(graph, 'unknown'), /data-flow-node="warp-device"[^>]+aria-expanded="true"/);
   assert.equal(accessPathHref, '/access-path');
+});
+
+test('keyboard navigation takes over from a stationary pointer until it moves again', async () => {
+  function element(dataset = {}, attributes = {}) {
+    const element = new EventTarget();
+    const classes = new Set();
+    return Object.assign(element, {
+      dataset, attributes, classes,
+      classList: { toggle: (name, active) => active ? classes.add(name) : classes.delete(name) },
+      getAttribute: name => attributes[name],
+      setAttribute: (name, value) => { attributes[name] = value; },
+      removeAttribute: name => { delete attributes[name]; },
+      getBoundingClientRect: () => ({ left: 0, right: 40, top: 0 }),
+      matches: () => false,
+    });
+  }
+  const alpha = element({ flowNode: 'alpha', routeNodes: 'alpha', routeEdges: '' }, { 'aria-controls': 'alpha' });
+  const beta = element({ flowNode: 'beta', routeNodes: 'beta', routeEdges: '' }, { 'aria-controls': 'beta' });
+  alpha.href = '/access-path?node=alpha';
+  beta.href = '/access-path?node=beta';
+  const panels = { alpha: {}, beta: {} };
+  const flow = Object.assign(element(), {
+    querySelector: selector => selector === '.flow-board' ? element() : alpha,
+    querySelectorAll: selector => selector === '[data-flow-node]' ? [alpha, beta] : [],
+    hasAttribute: () => false,
+  });
+  const window = new EventTarget();
+  const location = { href: '/access-path' };
+  class ResizeObserver { observe() {} }
+  const script = await readFile(new URL('../src/flow.js', import.meta.url), 'utf8');
+  runInNewContext(script, {
+    window, location, ResizeObserver,
+    document: { querySelector: () => flow, getElementById: id => panels[id] },
+    history: { pushState: (_state, _unused, href) => { location.href = href; } },
+  });
+
+  alpha.dispatchEvent(new Event('pointermove'));
+  assert.ok(alpha.classes.has('route-focus'));
+  window.dispatchEvent(new Event('keydown'));
+  beta.dispatchEvent(new Event('focus'));
+  assert.ok(beta.classes.has('route-focus'));
+  assert.ok(!alpha.classes.has('route-focus'));
+
+  window.dispatchEvent(new Event('keydown'));
+  beta.dispatchEvent(new Event('click'));
+  assert.equal(location.href, beta.href);
+  assert.equal(beta.attributes['aria-expanded'], 'true');
+  assert.equal(panels.alpha.hidden, true);
+  assert.ok(beta.classes.has('route-focus'));
+
+  alpha.dispatchEvent(new Event('pointermove'));
+  assert.ok(alpha.classes.has('route-focus'));
 });

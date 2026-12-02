@@ -5,6 +5,7 @@ type FlowNode = {
   id: string;
   stage: string;
   title: string;
+  shortTitle?: string;
   description: string;
   // Replicas of one logical node share all of its connections.
   replicas?: string[];
@@ -31,13 +32,13 @@ export function accessPathGraph(source: Concept): FlowGraph {
       { id: 'origin', label: 'Origin' },
     ],
     nodes: [
-      { id: 'warp-device', stage: 'client', title: 'WARP device',
+      { id: 'warp-device', stage: 'client', title: 'WARP device', shortTitle: 'WARP',
         description: 'An enrolled device connects through WARP. Access is restricted to approved users.' },
-      { id: 'private-hostname', stage: 'hostname', title: 'connect.example.com',
+      { id: 'private-hostname', stage: 'hostname', title: 'connect.example.com', shortTitle: 'connect',
         description: 'The sample private hostname is verified over HTTPS from an approved device.' },
-      { id: 'cloudflare-tunnel', stage: 'tunnel', title: 'Cloudflare Tunnel',
+      { id: 'cloudflare-tunnel', stage: 'tunnel', title: 'Cloudflare Tunnel', shortTitle: 'Tunnel',
         description: 'The tunnel routes requests for the hostname to the private origin.' },
-      { id: 'oci-service', stage: 'origin', title: 'OCI service',
+      { id: 'oci-service', stage: 'origin', title: 'OCI service', shortTitle: 'OCI',
         description: 'The private service hosted on OCI answers requests at the origin.' },
     ],
     edges: [
@@ -102,8 +103,6 @@ export function renderAccessPath(graph: FlowGraph, requested: string | null) {
       const id = escape(node.id);
       const route = nodeRoute(edges, node.id);
       const selected = node.id === focus;
-      const more = hiddenChildren.get(node.id);
-      const replicas = node.replicas ?? [];
       const connections = edges.flatMap(edge => {
         if (edge.from === node.id) return [edge.label + ' to ' + titles.get(edge.to) + '.'];
         if (edge.to === node.id) return [edge.label + ' from ' + titles.get(edge.from) + '.'];
@@ -113,14 +112,10 @@ export function renderAccessPath(graph: FlowGraph, requested: string | null) {
         <a id="flow-node-${id}" class="flow-node" href="${accessPathHref}?node=${encodeURIComponent(node.id)}"
           data-flow-node="${id}" data-route-nodes="${escape(route.nodes.join(' '))}" data-route-edges="${route.edges.join(' ')}"
           aria-expanded="${selected}" aria-controls="flow-detail-${id}"${selected ? ' aria-current="true"' : ''}
-          aria-describedby="flow-connections-${id}">${escape(node.title)}${replicas.length ? `<small>${replicas.length} replicas</small>` : ''}</a>
+          aria-describedby="flow-connections-${id}" aria-label="${escape(node.title)}">${node.shortTitle
+            ? `<span class="flow-title">${escape(node.title)}</span><span class="flow-short">${escape(node.shortTitle)}</span>`
+            : escape(node.title)}</a>
         <span class="flow-visually-hidden" id="flow-connections-${id}">${escape(connections.join(' '))}</span>
-        <div class="flow-detail" id="flow-detail-${id}"${selected ? '' : ' hidden'}>
-          <p>${escape(node.description)}</p>
-          ${more ? `<p>${more} more connections</p>` : ''}
-          ${replicas.length ? `<ul>${replicas.slice(0, childLimit).map(replica => `<li>${escape(replica)}</li>`).join('')}</ul>` : ''}
-          ${replicas.length > childLimit ? `<p>${replicas.length - childLimit} more replicas</p>` : ''}
-        </div>
       </li>`;
     }).join('');
 
@@ -129,16 +124,34 @@ export function renderAccessPath(graph: FlowGraph, requested: string | null) {
   const connectors = edges.map((edge, index) => `<g data-flow-edge="${index}" data-from="${escape(edge.from)}" data-to="${escape(edge.to)}">
     <path/><text>${escape(edge.label)}</text>
   </g>`).join('');
+  const edgeLabels = edges.map((edge, index) => `<li data-flow-edge-label="${index}">
+    <strong>${escape(edge.label)}</strong>
+    <span>From ${escape(titles.get(edge.from) ?? '')} to ${escape(titles.get(edge.to) ?? '')}</span>
+  </li>`).join('');
+  const details = nodes.map(node => {
+    const more = hiddenChildren.get(node.id);
+    const replicas = node.replicas ?? [];
+    return `<section class="flow-detail" id="flow-detail-${escape(node.id)}"${node.id === focus ? '' : ' hidden'}>
+      <h2>${escape(node.title)}</h2>
+      <p>${escape(node.description)}</p>
+      ${more ? `<p>${more} more connections</p>` : ''}
+      ${replicas.length ? `<p>${replicas.length} replicas</p>
+      <ul>${replicas.slice(0, childLimit).map(replica => `<li>${escape(replica)}</li>`).join('')}</ul>` : ''}
+      ${replicas.length > childLimit ? `<p>${replicas.length - childLimit} more replicas</p>` : ''}
+    </section>`;
+  }).join('');
 
   return `<section class="flow wrap" aria-label="Access path diagram" data-flow data-default-node="${escape(graph.nodes[0].id)}"${hiddenChildren.size ? ' data-flow-limited' : ''}>
-    <p class="flow-instructions">Select a node for details. <span>Scroll horizontally to see all stages.</span></p>
-    <div class="flow-scroll">
-      <div class="flow-board">
-        <svg class="flow-edges" aria-hidden="true">${connectors}</svg>
-        <ol class="flow-stages" role="list">${stages}</ol>
-      </div>
+    <p class="flow-instructions">Select a node for details.</p>
+    <div class="flow-board">
+      <svg class="flow-edges" aria-hidden="true">${connectors}</svg>
+      <ol class="flow-stages" role="list">${stages}</ol>
     </div>
-    ${graph.source ? `<p class="flow-source">Source documentation <a href="${conceptPath(graph.source.id)}#access-path">${escape(graph.source.title)}</a></p>` : ''}
+    ${details}
+    ${edgeLabels ? `<section class="flow-edge-labels" aria-labelledby="flow-connection-heading">
+      <h2 id="flow-connection-heading">Connections</h2><ol role="list">${edgeLabels}</ol>
+    </section>` : ''}
+    ${graph.source ? `<p class="flow-source"><a href="${conceptPath(graph.source.id)}#access-path">Read the ${escape(graph.source.title)}</a></p>` : ''}
     <script type="module" src="/flow.js"></script>
   </section>`;
 }
