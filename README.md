@@ -8,7 +8,7 @@ This repository is public. Keep private lab notes outside its checkout. To publi
 
 [![Merchant Infra Labs catalog with the beginner guide and list of sample labs](docs/demo/catalog.png)](docs/demo/labs-assistant-demo.mp4)
 
-[Watch the walkthrough](docs/demo/labs-assistant-demo.mp4). The clip shows the guided tour, a runbook's technical details, and a source-backed answer in the chat popup. It uses the sample catalog in mock mode.
+[Watch the 20-second walkthrough](docs/demo/labs-assistant-demo.mp4). The clip shows the guided tour, a runbook's technical details, and a source-backed answer in the chat popup. It uses the sample catalog in mock mode.
 
 ## Architecture
 
