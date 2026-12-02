@@ -1,75 +1,82 @@
-import shell from './page.html?raw';
+﻿import shell from './page.html?raw';
 import type { Concept } from './catalog.ts';
 import { conceptPath, escapeHtml, renderMarkdown } from './markup.ts';
 
 const sections = [['/', 'Catalog'], ['/guide', 'Getting started'], ['/assistant', 'Assistant']] as const;
 
-function layout(title: string, active: string, main: string) {
-  const nav = sections.map(([href, label]) => '<a href="' + href + '"' +
-    (href === active ? ' aria-current="page"' : '') + '>' + label + '</a>').join('');
-  const slots: Record<string, string> = {
-    title: escapeHtml(title + ' | Merchant Infra Labs'),
-    nav,
-    main,
-    script: active === '/assistant' ? '<script type="module" src="/chat.js"></script>' : '',
-  };
-  return shell.replace(/\{\{(title|nav|main|script)\}\}/g, (_, key) => slots[key]);
+function icon(name: string) {
+  return '<svg class="icon" aria-hidden="true"><use href="#i-' + name + '"></use></svg>';
 }
 
-export function catalogPage(catalog: Concept[]) {
-  const cards = catalog.filter(entry => entry.type !== 'Guide').map(entry =>
-    '<li><article class="card"><p class="kind">' + escapeHtml(entry.type) + '</p><h3><a href="' +
-    conceptPath(entry.id) + '">' + escapeHtml(entry.title) + '</a></h3><p>' +
-    escapeHtml(entry.description) + '</p></article></li>').join('');
+function layout(title: string, active: string, main: string, openAssistant = false) {
+  const nav = sections.map(([href, label]) => '<a href="' + href + '"' +
+    (href === active ? ' aria-current="page"' : '') + (href === '/assistant' ? ' data-chat-open' : '') +
+    '>' + label + '</a>').join('');
+  const slots: Record<string, string> = {
+    title: escapeHtml(title + ' | Merchant Infra Labs'),
+    bodyAttributes: openAssistant ? ' data-open-assistant' : '',
+    nav, main,
+  };
+  return shell.replace(/\{\{(title|bodyAttributes|nav|main)\}\}/g, (_, key) => slots[key]);
+}
+
+function networkFigure(concept: Concept) {
+  return `<figure class="network-figure">
+    <figcaption><span>Access path</span><a href="${conceptPath(concept.id)}">${escapeHtml(concept.title)} ${icon('arrow')}</a></figcaption>
+    <ol class="network-path" aria-label="Private service request path">
+      <li><span class="node">${icon('device')}</span>WARP device</li>
+      <li><span class="node tunnel">${icon('tunnel')}</span>Cloudflare Tunnel</li>
+      <li><span class="node">${icon('server')}</span>OCI service</li>
+    </ol>
+  </figure>`;
+}
+
+export function catalogPage(catalog: Concept[], openAssistant = false) {
+  const entries = catalog.filter(entry => entry.type !== 'Guide');
+  const firstLab = entries.find(entry => entry.type === 'Lab') ?? entries[0];
+  const cards = entries.map(entry => {
+    const glyph = entry.id === 'gossip' ? 'network' : entry.id === 'private-access' ? 'lock' : 'book';
+    return `<li><a class="card" href="${conceptPath(entry.id)}"${entry === firstLab ? ' data-tour="catalog"' : ''}>
+      <span class="card-meta"><span class="card-icon">${icon(glyph)}</span>${escapeHtml(entry.type)}</span>
+      <h3>${escapeHtml(entry.title)}</h3><p>${escapeHtml(entry.description)}</p>
+      <span class="card-action">Read ${entry.type === 'Runbook' ? 'runbook' : 'lab'} ${icon('arrow')}</span>
+    </a></li>`;
+  }).join('');
+  const featured = entries.find(entry => entry.id === 'private-access');
   return layout('Lab catalog', '/', `
-    <header class="intro">
-      <h1>Explore the labs</h1>
-      <p>Browse small experiments in Cloudflare and distributed systems. Read a runbook or ask the assistant if you get stuck.</p>
-      <div class="actions"><a class="button" href="/guide">Read the beginner guide</a><a class="button secondary" href="/assistant">Ask the assistant</a></div>
+    <header class="hero">
+      <div class="hero-inner wrap"><div class="hero-copy">
+        <h1>Explore the labs</h1>
+        <p>Small experiments in Cloudflare and distributed systems. Explore a sample lab or follow a runbook to build your own.</p>
+        <div class="actions"><a class="button" href="/guide" data-tour="guide">Read the beginner guide ${icon('arrow')}</a>
+        <a class="text-action" data-tour-start href="/guide">Take a tour</a></div>
+      </div>${featured ? networkFigure(featured) : ''}</div>
     </header>
-    <section aria-labelledby="catalog-heading" class="catalog">
-      <h2 id="catalog-heading">Labs and runbooks</h2>
-      <ul class="cards">${cards}</ul>
-    </section>`);
+    <section aria-labelledby="catalog-heading" class="catalog wrap">
+      <h2 id="catalog-heading">Labs and runbooks</h2><ul class="cards">${cards}</ul>
+    </section>`, openAssistant);
 }
 
 export function documentPage(concept: Concept) {
   const title = escapeHtml(concept.title);
+  const guide = concept.type === 'Guide';
   const question = encodeURIComponent('Can you walk me through ' + concept.title + '?');
-  const actions = '<div class="actions"><a class="button" href="/assistant?ask=' + escapeHtml(question) +
-    '">Ask about this page</a><a class="button secondary" href="/">Browse all labs</a></div>';
-  return layout(concept.title, concept.type === 'Guide' ? '/guide' : '', `
-    <article class="document">
-      <a class="back" href="/">← Lab catalog</a>
-      <header class="intro"><h1>${title}</h1><p>${escapeHtml(concept.description)}</p></header>
-      <div class="prose">${renderMarkdown(concept.body, true)}</div>
-      ${actions}
-    </article>`);
-}
-
-export function assistantPage() {
-  return layout('Lab Assistant', '/assistant', `
-    <header class="intro">
-      <h1>Lab Assistant</h1>
-      <p>Ask about a sample lab or get help following a runbook. Answers link back to the catalog.</p>
-    </header>
-    <div class="assistant-grid">
-      <section aria-label="Chat" class="chat">
-        <noscript><p>Enable JavaScript to chat, or browse the <a href="/">lab catalog</a>.</p></noscript>
-        <div id="turns" role="log" aria-label="Conversation"></div>
-        <form>
-          <label for="question">Your question</label>
-          <textarea id="question" maxlength="1500" required placeholder="How do I add a Worker?"></textarea>
-          <div class="actions"><button type="submit" disabled>Ask</button><button class="secondary" type="button" data-clear disabled>Clear chat</button></div>
-        </form>
-        <p id="status" role="status"></p>
-      </section>
-      <aside class="help" aria-labelledby="help-heading">
-        <h2 id="help-heading">Try a question</h2>
-        <button class="example" type="button" data-example disabled>Which labs require sign-in?</button>
-        <button class="example" type="button" data-example disabled>How do I add a Worker?</button>
-        <button class="example" type="button" data-example disabled>What does the gossip lab simulate?</button>
-        <a class="guide-link" href="/guide">New here? Read the beginner guide</a>
+  const links: string[] = [];
+  const body = renderMarkdown(concept.body, true).replace(/<h2>(.*?)<\/h2>/gs, (_, heading: string) => {
+    const id = 'section-' + (links.length + 1);
+    links.push('<li><a href="#' + id + '">' + heading.replace(/<[^>]+>/g, '') + '</a></li>');
+    return '<h2 id="' + id + '">' + heading + '</h2>';
+  });
+  return layout(concept.title, guide ? '/guide' : '', `
+    <header class="doc-header"><div class="wrap">
+      <div class="crumb"><a href="/">Lab catalog</a><span aria-hidden="true"> / </span>${escapeHtml(concept.type)}</div>
+      <h1>${title}</h1><p>${escapeHtml(concept.description)}</p>
+    </div></header>
+    <div class="doc-grid wrap"><article aria-label="${title}" class="document prose">${body}</article>
+      <aside class="doc-aside" aria-label="Page navigation">
+        ${links.length ? '<nav class="contents" aria-label="On this page"><h2>On this page</h2><ul>' + links.join('') + '</ul></nav>' : ''}
+        <a class="aside-action" href="/assistant?ask=${escapeHtml(question)}" data-chat-open>${icon('chat')} Ask about this page</a>
+        ${guide ? '<a class="aside-action" href="/?tour=1">Take the catalog tour ' + icon('arrow') + '</a>' : ''}
       </aside>
     </div>`);
 }

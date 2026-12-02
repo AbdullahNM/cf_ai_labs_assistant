@@ -1,12 +1,12 @@
 # Lab Assistant
 
-Browse sample lab documentation at `/`, start with the guide at `/guide`, or ask the catalog-backed assistant at `/assistant`. The [OKF v0.3 bundle](knowledge/index.md) is the catalog and runbook source. A Worker searches and reads the catalog through local read-only tools, calls the selected model, and renders the reply as Markdown. A Durable Object keeps the last six exchanges for each browser session.
+Browse sample lab documentation at `/`, take the guided tour, or open the Lab Assistant from any lab page. The beginner guide is at `/guide`. The [OKF v0.3 bundle](knowledge/index.md) is the catalog and runbook source. A Worker searches and reads the catalog through local read-only tools, calls the selected model, and renders the reply as Markdown. A Durable Object keeps the last six exchanges for each browser session.
 
 ## See it in use
 
 [![Merchant Infra Labs catalog with the beginner guide, assistant and sample lab cards](docs/demo/catalog.png)](docs/demo/labs-assistant-demo.mp4)
 
-[Watch the 20-second walkthrough](docs/demo/labs-assistant-demo.mp4). The clip opens a runbook and asks the assistant a question using the sample catalog in mock mode.
+[Watch the 20-second walkthrough](docs/demo/labs-assistant-demo.mp4). The clip shows the guided tour, a runbook, and a source-backed answer in the chat popup. It uses the sample catalog in mock mode.
 
 ## Architecture
 
@@ -27,7 +27,7 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:8787, choose Assistant, and ask “How do I add a Worker?” Mock mode is the default and uses the same sample catalog as live inference. You can browse every page, ask questions, follow source links, and test session history without an account or API key.
+Open http://127.0.0.1:8787, open Lab Assistant, and ask “How do I add a Worker?” Mock mode is the default and uses the same sample catalog as live inference. You can browse every page, ask questions, follow source links, and test session history without an account or API key.
 
 ```sh
 npm test

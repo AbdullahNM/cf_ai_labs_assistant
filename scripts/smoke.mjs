@@ -6,6 +6,8 @@ const page = await fetch(base);
 assert.equal(page.status, 200);
 const home = await page.text();
 assert.match(home, /Explore the labs/);
+assert.match(home, /<dialog id="chat-dialog"/);
+assert.match(home, /<dialog id="tour-dialog"/);
 assert.match(home, /href="\/guide"/);
 assert.match(home, /href="\/labs\/gossip"/);
 assert.match(page.headers.get('Content-Security-Policy'), /default-src 'self'/);
@@ -14,9 +16,17 @@ assert.equal(guide.status, 200);
 assert.match(await guide.text(), /href="\/labs\/add-worker"/);
 const doc = await fetch(new URL('/labs/add-worker', base));
 assert.equal(doc.status, 200);
-assert.match(await doc.text(), /href="\/assistant\?ask=/);
+const runbook = await doc.text();
+assert.match(runbook, /href="\/assistant\?ask=/);
+assert.match(runbook, /data-chat-open/);
+assert.match(runbook, /<dialog id="chat-dialog"/);
 const assistantPage = await fetch(new URL('/assistant', base));
-assert.match(await assistantPage.text(), /Try a question/);
+assert.match(await assistantPage.text(), /data-open-assistant/);
+for (const script of ['chat.js', 'tour.js']) {
+  const asset = await fetch(new URL('/' + script, base));
+  assert.equal(asset.status, 200);
+  assert.match(asset.headers.get('Content-Type'), /javascript/);
+}
 const raw = await fetch(new URL('/knowledge/add-worker.md', base));
 assert.match(await raw.text(), /type: Runbook/);
 

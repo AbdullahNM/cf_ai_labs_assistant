@@ -1,6 +1,7 @@
 import css from './site.css?raw';
 import chatScript from './chat.js?raw';
-import { assistantPage, catalogPage, documentPage } from './site.ts';
+import tourScript from './tour.js?raw';
+import { catalogPage, documentPage } from './site.ts';
 import { conceptPath, renderMarkdown } from './markup.ts';
 import { DurableObject } from 'cloudflare:workers';
 import { answerQuestion, parseCatalog, readCatalog, type Source } from './catalog.ts';
@@ -127,9 +128,10 @@ export default {
     const url = new URL(request.url);
     if (request.method === 'GET') {
       if (url.pathname === '/' || url.pathname === '/labs') return html(catalogPage(catalog));
-      if (url.pathname === '/assistant') return html(assistantPage());
+      if (url.pathname === '/assistant') return html(catalogPage(catalog, true));
       if (url.pathname === '/site.css') return new Response(css, { headers: { ...headers, 'Content-Type': 'text/css; charset=utf-8' } });
       if (url.pathname === '/chat.js') return new Response(chatScript, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
+      if (url.pathname === '/tour.js') return new Response(tourScript, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
       const docId = url.pathname === '/guide' ? 'getting-started' : /^\/labs\/([a-z0-9-]+)$/.exec(url.pathname)?.[1];
       if (docId) {
         const concept = readCatalog(catalog, docId);
