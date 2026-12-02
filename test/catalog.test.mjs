@@ -39,3 +39,44 @@ test('live answers link only to selected catalog entries they cite', async () =>
   assert.doesNotMatch(invalid.content, /account is live/);
   assert.match(invalid.content, /catalog excerpt/i);
 });
+
+test('a live greeting reaches the model with published catalog topics and returns a welcome without sources', async () => {
+  const env = { LLM_PROVIDER: 'fastrouter', LLM_API_KEY: 'test-key' };
+  const greeting = { role: 'user', content: 'hi' };
+  const messages = [
+    { role: 'user', content: 'Earlier question' },
+    { role: 'assistant', content: 'Earlier answer' },
+    greeting,
+  ];
+  const response = 'Hi! Want to explore the Gossip simulator or learn how to add a Worker?';
+  let request;
+  const answer = await answerQuestion(catalog, messages, env, async (_url, init) => {
+    request = JSON.parse(init.body);
+    return Response.json({ choices: [{ message: { content: response } }] });
+  });
+  assert.deepEqual(answer, { content: response, sources: [] });
+  assert.match(request.model, /:zdr$/);
+  assert.deepEqual(request.messages.slice(1), [greeting]);
+  assert.doesNotMatch(request.messages[0].content, /Earlier question|Earlier answer/);
+  assert.match(request.messages[0].content, /Gossip simulator/);
+  assert.match(request.messages[0].content, /Add a Worker lab/);
+});
+
+test('a live greeting with a generated citation or link falls back to a plain welcome', async () => {
+  const env = { LLM_PROVIDER: 'fastrouter', LLM_API_KEY: 'test-key' };
+  for (const content of ['Hi! [fabricated-source]', 'Hi! <https://example.test/>']) {
+    const answer = await answerQuestion(catalog, [{ role: 'user', content: ' HELLO! ' }], env, async () =>
+      Response.json({ choices: [{ message: { content } }] }));
+    assert.match(answer.content, /^Hi!/);
+    assert.doesNotMatch(answer.content, /fabricated-source|https:\/\//);
+    assert.deepEqual(answer.sources, []);
+  }
+});
+
+test('an unrelated question does not use the live model even when it starts with hi', async () => {
+  const env = { LLM_PROVIDER: 'fastrouter', LLM_API_KEY: 'test-key' };
+  const answer = await answerQuestion(catalog, [{ role: 'user', content: 'Hi, what is the AWS invoice amount?' }], env,
+    () => assert.fail('the live model must not answer unrelated questions'));
+  assert.match(answer.content, /sample catalog does not cover/i);
+  assert.deepEqual(answer.sources, []);
+});

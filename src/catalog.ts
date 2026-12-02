@@ -44,6 +44,21 @@ export async function answerQuestion(catalog: Concept[], messages: Message[], en
   const userTurns = messages.filter(message => message.role === 'user');
   const question = userTurns.at(-1)?.content ?? '';
   const previous = userTurns.at(-2)?.content ?? '';
+  const mock = (env.LLM_PROVIDER ?? 'mock') === 'mock';
+  if (!mock && /^(?:hi|hello|hey)[!.?]*$/i.test(question.trim())) {
+    const topics = catalog.map(({ title }) => '- ' + title).join('\n');
+    const greeting = await askModel(env, [{
+      role: 'system',
+      content: 'You are the Cloudflare Labs Assistant. Reply to the greeting in one or two friendly sentences. ' +
+        'Offer to help the user explore the sample lab topics below. Use plain text and omit citations, links, ' +
+        'and claims about live resources.\n\nPublished catalog topics:\n' + topics,
+    }, { role: 'user', content: question }], send);
+    const content = greeting.includes('[') || greeting.includes('<')
+      ? 'Hi! I can help you explore the sample labs or show you how to add a Worker.'
+      : greeting;
+    return { content, sources: [] };
+  }
+
   const relevant = searchCatalog(catalog, question, previous)
     .map(({ id }) => readCatalog(catalog, id))
     .filter(concept => concept !== undefined);
@@ -51,7 +66,7 @@ export async function answerQuestion(catalog: Concept[], messages: Message[], en
 
   const sources: Source[] = relevant.map(({ id, title }) => ({ id, title, url: conceptPath(id) }));
   const excerpts = relevant.map(concept => '**' + concept.title + '**\n\n' + concept.body.split('\n\n')[0]).join('\n\n');
-  if ((env.LLM_PROVIDER ?? 'mock') === 'mock') {
+  if (mock) {
     const runbook = relevant[0].type === 'Runbook' && relevant[0];
     const content = runbook ? '**' + runbook.title + '**\n\n' + runbook.body : excerpts;
     return { content, sources };

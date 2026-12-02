@@ -60,3 +60,106 @@ test('redirect responses are rejected without forwarding the secret', async () =
   }), error => error.code === 'upstream_redirect' && error.status === 307);
   assert.equal(calls, 1);
 });
+
+const native = { LLM_PROVIDER: 'workers-ai', LLM_ZDR: 'false' };
+const noHttp = () => assert.fail('Workers AI must use its native binding');
+
+test('Workers AI sends chat messages to the default native model with no API key or gateway', async () => {
+  const content = await askModel({
+    ...native,
+    AI: { run: async (...args) => {
+      assert.deepEqual(args.slice(0, 2), [
+        '@cf/meta/llama-4-scout-17b-16e-instruct',
+        { messages, max_tokens: 800 },
+      ]);
+      assert.equal(args[2]?.gateway, undefined);
+      return { response: '  The catalog lists two labs.  ' };
+    } },
+  }, messages, noHttp);
+  assert.equal(content, 'The catalog lists two labs.');
+});
+
+test('Workers AI can route a configured native model through AI Gateway without cache or log collection', async () => {
+  const content = await askModel({
+    ...native,
+    LLM_MODEL: ' @cf/meta/llama-3.3-70b-instruct-fp8-fast ',
+    LLM_AI_GATEWAY_ID: ' lab-gateway ',
+    AI: { run: async (...args) => {
+      assert.deepEqual(args.slice(0, 2), [
+        '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+        { messages, max_tokens: 800 },
+      ]);
+      assert.deepEqual(args[2]?.gateway, { id: 'lab-gateway', skipCache: true, collectLog: false });
+      return { response: 'See the lab catalog.' };
+    } },
+  }, messages, noHttp);
+  assert.equal(content, 'See the lab catalog.');
+});
+
+test('Workers AI requires explicit opt-out from router ZDR before calling its binding', async () => {
+  const AI = { run: async () => assert.fail('strict routing must stop before inference') };
+  for (const LLM_ZDR of [undefined, 'true', 'typo']) {
+    await assert.rejects(
+      askModel({ ...native, AI, LLM_ZDR, LLM_AI_GATEWAY_ID: 'lab-gateway' }, messages, noHttp),
+      error => error.code === 'invalid_config' && /LLM_ZDR/.test(error.message),
+    );
+  }
+});
+
+test('Workers AI refuses a third-party gateway model ID', async () => {
+  await assert.rejects(
+    askModel({
+      ...native,
+      LLM_MODEL: 'openai/gpt-oss-20b',
+      LLM_AI_GATEWAY_ID: 'lab-gateway',
+      AI: { run: async () => assert.fail('third-party model must not run') },
+    }, messages, noHttp),
+    error => error.code === 'invalid_config' && /LLM_MODEL/.test(error.message),
+  );
+});
+
+test('Workers AI reports a missing binding', async () => {
+  await assert.rejects(askModel(native, messages, noHttp), { code: 'missing_binding' });
+});
+
+test('Workers AI rejects a blank configured gateway ID before inference', async () => {
+  await assert.rejects(askModel({
+    ...native,
+    LLM_AI_GATEWAY_ID: '  ',
+    AI: { run: async () => assert.fail('invalid gateway must not fall back to direct inference') },
+  }, messages, noHttp), error => error.code === 'invalid_config' && /LLM_AI_GATEWAY_ID/.test(error.message));
+});
+
+test('Workers AI rejects missing or blank answer text', async () => {
+  for (const result of [null, {}, { response: 42 }, { response: '  ' }]) {
+    await assert.rejects(
+      askModel({ ...native, AI: { run: async () => result } }, messages, noHttp),
+      { code: 'invalid_response' },
+    );
+  }
+});
+
+test('a gateway inference failure is sanitized and does not fall back to direct inference', async () => {
+  let calls = 0;
+  await assert.rejects(askModel({
+    ...native,
+    LLM_AI_GATEWAY_ID: 'lab-gateway',
+    AI: { run: async () => {
+      calls++;
+      throw new Error('private upstream details');
+    } },
+  }, messages, noHttp), error => error.code === 'upstream_binding_failed' && !error.message.includes('private'));
+  assert.equal(calls, 1);
+});
+
+test('Workers AI passes an abort signal to inference and reports a timeout', async t => {
+  const signal = AbortSignal.abort();
+  t.mock.method(AbortSignal, 'timeout', () => signal);
+  await assert.rejects(askModel({
+    ...native,
+    AI: { run: async (_model, _inputs, options) => {
+      assert.equal(options?.signal, signal);
+      options.signal.throwIfAborted();
+    } },
+  }, messages, noHttp), { code: 'upstream_timeout' });
+});
