@@ -22,7 +22,13 @@ assert.match(runbook, /href="\/assistant\?ask=/);
 assert.match(runbook, /data-chat-open/);
 assert.match(runbook, /<dialog id="chat-dialog"/);
 const assistantPage = await fetch(new URL('/assistant', base));
-assert.match(await assistantPage.text(), /data-open-assistant/);
+const assistant = await assistantPage.text();
+assert.match(assistant, /data-open-assistant/);
+assert.doesNotMatch(assistant, /href="\/private\/dns"/);
+for (const method of ['GET', 'POST']) {
+  const privateDns = await fetch(new URL('/private/dns', base), { method, headers: { Origin: base.origin } });
+  assert.equal(privateDns.status, 404);
+}
 for (const script of ['chat.js', 'tour.js']) {
   const asset = await fetch(new URL('/' + script, base));
   assert.equal(asset.status, 200);
