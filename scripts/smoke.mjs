@@ -27,8 +27,11 @@ for (const script of ['chat.js', 'tour.js']) {
   assert.equal(asset.status, 200);
   assert.match(asset.headers.get('Content-Type'), /javascript/);
 }
-const raw = await fetch(new URL('/knowledge/add-worker.md', base));
-assert.match(await raw.text(), /type: Runbook/);
+assert.doesNotMatch(home, /href="\/knowledge\//);
+for (const path of ['/knowledge/index.md', '/knowledge/add-worker.md', '/knowledge/gossip.md?raw', '/labs/unpublished']) {
+  const response = await fetch(new URL(path, base));
+  assert.ok([403, 404].includes(response.status), path + ' returned ' + response.status);
+}
 
 const post = (message, cookie, origin = base.origin) => fetch(api, {
   method: 'POST',
