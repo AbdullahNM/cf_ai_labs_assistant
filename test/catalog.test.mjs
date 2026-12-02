@@ -35,11 +35,103 @@ test('live answers link only to selected catalog entries they cite', async () =>
   const messages = [{ role: 'user', content: 'How do I add a Worker?' }];
   const env = { LLM_PROVIDER: 'openrouter', LLM_API_KEY: 'test-key' };
   const completion = content => async () => Response.json({ choices: [{ message: { content } }] });
-  const valid = await answerQuestion(catalog, messages, env, completion('Test locally first [add-worker].'));
+  const valid = await answerQuestion(catalog, messages, env, completion('["add-worker:2"]'));
   assert.deepEqual(valid.sources.map(source => source.id), ['add-worker']);
-  const invalid = await answerQuestion(catalog, messages, env, completion('The account is live [unverified].'));
+  assert.match(valid.content, /Review the target account and domain/);
+  const invalid = await answerQuestion(catalog, messages, env, completion('The account is live [add-worker].'));
   assert.doesNotMatch(invalid.content, /account is live/);
-  assert.match(invalid.content, /catalog excerpt/i);
+  assert.match(invalid.content, /could not verify/i);
+  assert.deepEqual(invalid.sources, []);
+  const invented = await answerQuestion(catalog, messages, env, completion('["private-access:8"]'));
+  assert.equal(invented.outcome, 'insufficient_evidence');
+  const unsupported = await answerQuestion(catalog, messages, env, completion('[]'));
+  assert.equal(unsupported.outcome, 'insufficient_evidence');
+  assert.deepEqual(unsupported.sources, []);
+});
+
+test('short continuations retain the cited lab across multiple persisted turns', async () => {
+  const history = [];
+  for (const question of ['How do I add a Worker?', 'Tell me more.', 'What next?']) {
+    history.push({ role: 'user', content: question });
+    const answer = await answerQuestion(catalog, history, {});
+    assert.deepEqual(answer.sources.map(({ id }) => id), ['add-worker']);
+    assert.equal(answer.outcome, 'mock');
+    history.push({ role: 'assistant', ...answer });
+  }
+});
+
+test('incidental language does not inherit the preceding lab', async () => {
+  const prior = [
+    { role: 'user', content: 'How do I add a Worker?' },
+    { role: 'assistant', content: 'Start locally.', sources: [{ id: 'add-worker' }] },
+  ];
+  const env = { LLM_PROVIDER: 'openrouter', LLM_API_KEY: 'test-key' };
+  for (const content of ['What does it cost to renew my passport?', 'Show the invoice for my labs', 'And why are grocery bills higher?']) {
+    const answer = await answerQuestion(catalog, [...prior, { role: 'user', content }], env,
+      () => assert.fail('Off-topic requests should not call the live model'));
+    assert.equal(answer.outcome, 'no_match');
+    assert.deepEqual(answer.sources, []);
+  }
+});
+
+test('the sign-in example selects the published private access lab', async () => {
+  const answer = await answerQuestion(catalog, [{ role: 'user', content: 'Which labs require sign-in?' }], {});
+  assert.deepEqual(answer.sources.map(({ id }) => id), ['private-access']);
+});
+
+test('a new topic takes priority and a no-match clears prior follow-up context', async () => {
+  const turns = [
+    { role: 'user', content: 'How do I add a Worker?' },
+    { role: 'assistant', content: 'Start locally.', sources: [{ id: 'add-worker' }] },
+    { role: 'user', content: 'And how does fanout work?' },
+  ];
+  const current = await answerQuestion(catalog, turns, {});
+  assert.deepEqual(current.sources.map(({ id }) => id), ['gossip']);
+  turns.push({ role: 'assistant', ...current }, { role: 'user', content: 'What are my personal bills?' });
+  const unmatched = await answerQuestion(catalog, turns, {});
+  turns.push({ role: 'assistant', ...unmatched }, { role: 'user', content: 'Tell me more.' });
+  assert.equal((await answerQuestion(catalog, turns, {})).outcome, 'no_match');
+});
+
+test('transient HTTP failures show cited sample excerpts without retrying or redirecting the model', async t => {
+  const env = { LLM_PROVIDER: 'fastrouter', LLM_API_KEY: 'test-key' };
+  const messages = [{ role: 'user', content: 'How do I add a Worker?' }];
+  for (const status of [429, 503]) {
+    let calls = 0;
+    const reply = await answerQuestion(catalog, messages, env, async (_url, options) => {
+      calls++;
+      assert.match(JSON.parse(options.body).model, /:zdr$/);
+      return new Response('private upstream error detail', { status });
+    });
+    assert.equal(calls, 1);
+    assert.equal(reply.outcome, 'upstream_fallback');
+    assert.equal(reply.upstreamStatus, status);
+    assert.deepEqual(reply.sources.map(({ id }) => id), ['add-worker']);
+    assert.match(reply.content, /temporarily unavailable[\s\S]*Run the local development server/);
+    assert.doesNotMatch(reply.content, /private upstream error detail/);
+  }
+  t.mock.method(AbortSignal, 'timeout', () => AbortSignal.abort('private timeout detail'));
+  const timeout = await answerQuestion(catalog, messages, {
+    LLM_PROVIDER: 'workers-ai', LLM_ZDR: 'false',
+    AI: { run: async (_model, _inputs, { signal }) => signal.throwIfAborted() },
+  });
+  assert.equal(timeout.outcome, 'upstream_fallback');
+  assert.equal(timeout.upstreamCode, 'upstream_timeout');
+  assert.doesNotMatch(timeout.content, /private timeout detail/);
+});
+
+test('a rate-limited greeting offers published topics and permanent provider errors still fail', async () => {
+  const env = { LLM_PROVIDER: 'openrouter', LLM_API_KEY: 'test-key' };
+  const messages = [{ role: 'user', content: 'Hello!' }];
+  const fallback = await answerQuestion(catalog, messages, env, async () => new Response(null, { status: 429 }));
+  assert.equal(fallback.outcome, 'upstream_fallback');
+  assert.equal(fallback.upstreamStatus, 429);
+  assert.match(fallback.content, /Hi!.*Gossip simulator/);
+  assert.deepEqual(fallback.sources, []);
+  await assert.rejects(answerQuestion(catalog, messages, env, async () => new Response(null, { status: 401 })),
+    { code: 'upstream_http_error', status: 401 });
+  await assert.rejects(answerQuestion(catalog, messages, { LLM_PROVIDER: 'workers-ai' }),
+    { code: 'invalid_config' });
 });
 
 test('a live greeting reaches the model with published catalog topics and returns a welcome without sources', async () => {
@@ -50,13 +142,15 @@ test('a live greeting reaches the model with published catalog topics and return
     { role: 'assistant', content: 'Earlier answer' },
     greeting,
   ];
-  const response = 'Hi! Want to explore the Gossip simulator or learn how to add a Worker?';
+  const response = '["gossip","add-worker"]';
   let request;
   const answer = await answerQuestion(catalog, messages, env, async (_url, init) => {
     request = JSON.parse(init.body);
     return Response.json({ choices: [{ message: { content: response } }] });
   });
-  assert.deepEqual(answer, { content: response, sources: [] });
+  assert.match(answer.content, /Gossip simulator.*Add a Worker lab/);
+  assert.deepEqual(answer.sources, []);
+  assert.equal(answer.outcome, 'greeting');
   assert.match(request.model, /:zdr$/);
   assert.deepEqual(request.messages.slice(1), [greeting]);
   assert.doesNotMatch(request.messages[0].content, /Earlier question|Earlier answer/);
@@ -66,11 +160,11 @@ test('a live greeting reaches the model with published catalog topics and return
 
 test('a live greeting with a generated citation or link falls back to a plain welcome', async () => {
   const env = { LLM_PROVIDER: 'fastrouter', LLM_API_KEY: 'test-key' };
-  for (const content of ['Hi! [fabricated-source]', 'Hi! <https://example.test/>']) {
+  for (const content of ['Hi! The private instance is online.', 'Hi! <https://example.test/>', '["fabricated-source"]']) {
     const answer = await answerQuestion(catalog, [{ role: 'user', content: ' HELLO! ' }], env, async () =>
       Response.json({ choices: [{ message: { content } }] }));
     assert.match(answer.content, /^Hi!/);
-    assert.doesNotMatch(answer.content, /fabricated-source|https:\/\//);
+    assert.doesNotMatch(answer.content, /fabricated-source|https:\/\/|online/);
     assert.deepEqual(answer.sources, []);
   }
 });

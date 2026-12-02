@@ -20,20 +20,21 @@ test('Workers AI answers a catalog question and receives the prior turns and run
   const env = { LLM_PROVIDER: 'workers-ai', LLM_ZDR: 'false', AI: {
     run: async (_model, { messages: [system, ...turns] }) => {
       assert.equal(system.role, 'system');
-      assert.match(system.content, /\[add-worker\] Add a Worker lab\s+Build your Worker locally\./);
+      assert.match(system.content, /\[add-worker:1\] Add a Worker lab\s+Build your Worker locally\./);
       if (turns.length === 1) {
         assert.deepEqual(turns, [question]);
-        return { response: 'Start with [add-worker].' };
+        return { response: '["add-worker:1"]' };
       }
-      assert.deepEqual(turns, [question, { role: 'assistant', content: 'Start with [add-worker].' }, followup]);
-      return { response: 'Build it locally first [add-worker].' };
+      assert.deepEqual(turns, [question, { role: 'assistant', content: '**Add a Worker lab**\n\nBuild your Worker locally.' }, followup]);
+      return { response: '["add-worker:1"]' };
     },
   } };
   const first = await answerQuestion(catalog, [question], env);
-  assert.equal(first.content, 'Start with [add-worker].');
-  const second = await answerQuestion(catalog, [question, { role: 'assistant', content: first.content }, followup], env);
+  assert.equal(first.content, '**Add a Worker lab**\n\nBuild your Worker locally.');
+  const second = await answerQuestion(catalog, [question, { role: 'assistant', ...first }, followup], env);
   assert.deepEqual(second, {
-    content: 'Build it locally first [add-worker].',
+    content: first.content,
     sources: [{ id: 'add-worker', title: 'Add a Worker lab', url: '/labs/add-worker' }],
+    outcome: 'grounded',
   });
 });

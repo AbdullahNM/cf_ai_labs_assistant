@@ -2,6 +2,7 @@
 type: Runbook
 title: Add a Worker lab
 description: Develop and test a new Worker-backed Cloudflare lab.
+aliases: deploy a Worker, Worker Custom Domain, local development server
 ---
 
 Build the Worker locally, pick an unused lab hostname, and decide who should have access. For a private lab, configure Cloudflare Access before attaching the Worker Custom Domain. Verify both an allowed sign-in and a signed-out request.
