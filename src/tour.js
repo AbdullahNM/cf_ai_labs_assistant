@@ -17,6 +17,7 @@ if (dialog instanceof HTMLDialogElement) {
   let target = null;
   let active = false;
   let restoreOnClose = true;
+  const chat = document.querySelector('#chat-dialog');
 
   function clearTarget() {
     target?.classList.remove('tour-target');
@@ -51,8 +52,7 @@ if (dialog instanceof HTMLDialogElement) {
     if (stepCount) stepCount.textContent = `Step ${index + 1} of ${steps.length}`;
     if (back instanceof HTMLButtonElement) back.disabled = index === 0;
     if (next instanceof HTMLButtonElement) next.textContent = index === steps.length - 1 ? 'Open assistant' : 'Next';
-    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reducedMotion ? 'instant' : 'smooth' });
+    target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
     requestAnimationFrame(positionCallout);
     if (title instanceof HTMLElement) title.focus({ preventScroll: true });
   }
@@ -116,7 +116,8 @@ if (dialog instanceof HTMLDialogElement) {
   end?.addEventListener('click', () => finish(false));
 
   document.addEventListener('click', event => {
-    if (event.defaultPrevented || !(event.target instanceof Element)) return;
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+        event.shiftKey || event.altKey || !(event.target instanceof Element)) return;
     const trigger = event.target.closest('[data-tour-start]');
     if (trigger) {
       event.preventDefault();
@@ -127,15 +128,15 @@ if (dialog instanceof HTMLDialogElement) {
   addEventListener('scroll', positionCallout, { passive: true });
   addEventListener('resize', positionCallout);
   document.addEventListener('keydown', event => {
-    if (!active) return;
-    if (event.key === 'Escape' || event.key === 'End') {
+    if (!active || chat?.open) return;
+    if (event.key === 'Escape') {
       event.preventDefault();
       finish(false);
     }
   });
 
   const tourQuery = new URLSearchParams(location.search).get('tour') === '1';
-  if (location.pathname === '/' && tourQuery) {
-    start(null);
+  if (['/', '/labs'].includes(location.pathname) && tourQuery) {
+    start(document.querySelector('[data-tour-start]'));
   }
 }
