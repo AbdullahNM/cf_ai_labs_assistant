@@ -4,7 +4,7 @@ Browse sample lab documentation at `/`, take the guided tour, or open the Lab As
 
 ## See it in use
 
-[![Merchant Infra Labs catalog with the beginner guide, assistant and sample lab cards](docs/demo/catalog.png)](docs/demo/labs-assistant-demo.mp4)
+[![Merchant Infra Labs catalog with the beginner guide, access diagram and three lab entries](docs/demo/catalog.png)](docs/demo/labs-assistant-demo.mp4)
 
 [Watch the 20-second walkthrough](docs/demo/labs-assistant-demo.mp4). The clip shows the guided tour, a runbook, and a source-backed answer in the chat popup. It uses the sample catalog in mock mode.
 

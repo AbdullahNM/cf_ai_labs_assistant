@@ -1,0 +1,50 @@
+name: PR validation
+
+on:
+  pull_request:
+    branches: [master, 'release/*']
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      LLM_PROVIDER: mock
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install pinned npm
+        working-directory: ${{ runner.temp }}
+        run: npm install --global --ignore-scripts npm@11.21.3
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Smoke test the mock Worker
+        shell: bash
+        run: |
+          log=$(mktemp)
+          npm run dev -- --provider mock >"$log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cat "$log"' EXIT
+          deadline=$((SECONDS + 45))
+          until curl --fail --silent --max-time 2 http://127.0.0.1:8787/ >/dev/null; do
+            if ! kill -0 "$server" 2>/dev/null; then
+              echo "Mock Worker exited before it was ready." >&2
+              exit 1
+            fi
+            if ((SECONDS >= deadline)); then
+              echo "Mock Worker did not become ready within 45 seconds." >&2
+              exit 1
+            fi
+            sleep 1
+          done
+          npm run smoke
