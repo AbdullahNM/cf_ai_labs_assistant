@@ -104,7 +104,12 @@ test('body terms and ordinary referential questions do not reopen unrelated quer
     { role: 'user', content: 'How do I add a lab?' },
     { role: 'assistant', content: 'Build locally.', sources: [{ id: 'add-worker' }] },
   ];
-  for (const content of ['How do I verify my bank account?', 'How do I access my medical records?', 'Where do I start my passport application?']) {
+  for (const content of [
+    'How do I verify my bank account?',
+    'How do I access my medical records?',
+    'Where do I start my passport application?',
+    'What is nonexistent.example.com?',
+  ]) {
     const answer = await answerQuestion(catalog, [...prior, { role: 'user', content }], env,
       () => assert.fail('Unrelated questions must not leave the Worker'));
     assert.equal(answer.outcome, 'no_match', content);

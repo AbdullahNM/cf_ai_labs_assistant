@@ -39,6 +39,7 @@ const listLabs = [
 ];
 const listCatalog = /^(?:(?:(?:can|could|would) you )?(?:list|show)(?: me)?|what is in|what s in)(?: the)? (?:sample )?catalog(?: index)?$/;
 const guideIntent = /^(?:where (?:do|should) i start|show me the guide)$/;
+const hostnamePattern = /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b/gi;
 const continuations = [
   /^(?:and )?what (?:(?:happens )?next|about (?:that|it)|else)$/,
   /^(?:and )?why(?: is that| does that matter)?$/,
@@ -56,7 +57,7 @@ function listing(query: string) {
 }
 
 function hostnames(text: string): string[] {
-  return text.toLowerCase().match(/\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b/g) ?? [];
+  return text.toLowerCase().match(hostnamePattern) ?? [];
 }
 
 export function searchCatalog(catalog: Concept[], question: string) {
@@ -64,12 +65,12 @@ export function searchCatalog(catalog: Concept[], question: string) {
   const scope = listing(query);
   if (scope) return scope === 'catalog' ? catalog : catalog.filter(concept => concept.type === 'Lab');
 
-  const terms = new Set(words(query));
+  const terms = new Set(words(question.replace(hostnamePattern, ' ')));
   const hosts = hostnames(question);
   const wantsGuide = guideIntent.test(query);
   const ranked = catalog.map(concept => {
     const title = new Set(words(concept.id + ' ' + concept.title));
-    const evidence = new Set(words(concept.description + ' ' + concept.body));
+    const evidence = new Set(words((concept.description + ' ' + concept.body).replace(hostnamePattern, ' ')));
     const alias = concept.aliases.some(phrase => (' ' + query + ' ').includes(' ' + phrase + ' '));
     const host = hosts.some(name => hostnames(concept.body).includes(name));
     const topic = [...terms].filter(term => title.has(term)).length +
