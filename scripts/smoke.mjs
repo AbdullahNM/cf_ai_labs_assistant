@@ -50,11 +50,16 @@ const post = (message, cookie, origin = base.origin) => fetch(api, {
   headers: { Origin: origin, Cookie: cookie ?? '', 'Content-Type': 'application/json' },
   body: JSON.stringify({ message }),
 });
-const first = await post('How do I add a Worker?');
-assert.equal(first.status, 200, await first.clone().text());
-const setCookie = first.headers.get('Set-Cookie');
+const greeting = await post('Hello!');
+assert.equal(greeting.status, 200);
+const welcome = (await greeting.json()).assistant;
+assert.match(welcome.content, /sample catalog/);
+assert.deepEqual(welcome.sources, []);
+const setCookie = greeting.headers.get('Set-Cookie');
 assert.match(setCookie, /HttpOnly; SameSite=Strict/);
 const cookie = setCookie.split(';')[0];
+const first = await post('How do I add a Worker?', cookie);
+assert.equal(first.status, 200, await first.clone().text());
 const turn = (await first.json()).assistant;
 assert.ok(turn.sources.some(source => source.id === 'add-worker'));
 assert.match(turn.html, /<strong>Add a Worker lab<\/strong>/);
@@ -66,12 +71,21 @@ for (const source of turn.sources) {
 }
 const read = async headers => (await (await fetch(api, { headers })).json()).turns;
 const persisted = await read({ Cookie: cookie });
-assert.equal(persisted.length, 2);
-assert.match(persisted[1].html, /<ol>/);
+assert.equal(persisted.length, 4);
+assert.match(persisted[3].html, /<ol>/);
 assert.equal(persisted[0].html, undefined);
 assert.deepEqual(await read({}), []);
-assert.equal((await post('And what about that?', cookie)).status, 200);
-assert.equal((await read({ Cookie: cookie })).length, 4);
+for (const question of ['Tell me more.', 'What next?']) {
+  const followup = await post(question, cookie);
+  assert.equal(followup.status, 200);
+  assert.deepEqual((await followup.json()).assistant.sources.map(source => source.id), ['add-worker']);
+}
+assert.equal((await read({ Cookie: cookie })).length, 8);
+const unmatched = await post('What does it cost to renew my passport?', cookie);
+assert.equal(unmatched.status, 200);
+const noMatch = (await unmatched.json()).assistant;
+assert.match(noMatch.content, /sample catalog does not cover/i);
+assert.deepEqual(noMatch.sources, []);
 const listing = await post('Which labs are available?', cookie);
 assert.equal(listing.status, 200);
 const labList = (await listing.json()).assistant;

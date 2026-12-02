@@ -10,7 +10,7 @@ import { catalogPage, documentPage, privateDnsPage } from './site.ts';
 import { conceptPath, renderMarkdown } from './markup.ts';
 import { DurableObject } from 'cloudflare:workers';
 import { answerQuestion, parseCatalog, readCatalog, type Source } from './catalog.ts';
-import { getModelName, ModelError, type Message, type ModelEnv } from './model.ts';
+import { getModelName, ModelError, type ModelEnv } from './model.ts';
 
 type Turn = { role: 'user' | 'assistant'; content: string; sources?: Source[] };
 type Env = ModelEnv & PrivateDnsEnv & {
@@ -86,12 +86,19 @@ export class Session extends DurableObject<Env> {
     try {
       const turns = await this.history();
       const next: Turn = { role: 'user', content };
-      const messages: Message[] = [...turns, next].map(({ role, content }) => ({ role, content }));
-      const answer = await answerQuestion(catalog, messages, this.env);
-      const assistant: Turn = { role: 'assistant', ...answer };
+      const answer = await answerQuestion(catalog, [...turns, next], this.env);
+      const assistant: Turn = { role: 'assistant', content: answer.content, sources: answer.sources };
       await this.ctx.storage.setAlarm(Date.now() + SESSION_AGE);
       await this.ctx.storage.put('turns', [...turns, next, assistant].slice(-12));
-      console.log(JSON.stringify({ level: 'info', event: 'chat_completed', ...route, duration_ms: Date.now() - started }));
+      console.log(JSON.stringify({
+        level: 'info',
+        event: answer.outcome === 'no_match' ? 'chat_no_match' : 'chat_completed',
+        ...route,
+        outcome: answer.outcome,
+        duration_ms: Date.now() - started,
+        code: answer.upstreamCode,
+        upstream_status: answer.upstreamStatus,
+      }));
       return { status: 200, body: { assistant } };
     } catch (error) {
       console.log(JSON.stringify({

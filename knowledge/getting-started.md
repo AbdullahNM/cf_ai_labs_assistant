@@ -2,6 +2,7 @@
 type: Guide
 title: Getting started with the labs
 description: Pick a lab, read its runbook, and ask the assistant a focused question.
+aliases: getting started, how to get started, beginner guide
 ---
 
 Use the Labs catalog to explore Cloudflare and distributed systems through small examples. The catalog describes sample configurations.

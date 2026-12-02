@@ -2,6 +2,7 @@
 type: Lab
 title: Gossip simulator
 description: A browser simulation of message delivery in a distributed system.
+aliases: fanout, packet loss, network partition, message delivery
 ---
 
 The sample gossip simulator represents a public, static lab at `www.example.com/labs`. Gossip spreads a message by having each node pass it to a small number of peers.
