@@ -20,7 +20,7 @@ test('Workers AI answers a catalog question and receives the prior turns and run
   const env = { LLM_PROVIDER: 'workers-ai', LLM_ZDR: 'false', AI: {
     run: async (_model, { messages: [system, ...turns] }) => {
       assert.equal(system.role, 'system');
-      assert.match(system.content, /\[add-worker:1\] Add a Worker lab\s+Build your Worker locally\./);
+      assert.match(system.content, /\[add-worker:1\] Add a Worker lab(?: \(already shown\))?\s+Build your Worker locally\./);
       if (turns.length === 1) {
         assert.deepEqual(turns, [question]);
         return { response: '["add-worker:1"]' };
