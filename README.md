@@ -1,0 +1,55 @@
+# Cloudflare Labs Assistant
+
+Ask questions about a sample lab inventory and get source links or steps for adding a Worker. The [OKF v0.3 bundle](knowledge/index.md) is the catalog and runbook source. A Worker coordinates retrieval and inference. A Durable Object keeps the last six exchanges for each browser session.
+
+## Run locally
+
+Use Node 22.23.1 or a supported version listed in package.json.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open http://127.0.0.1:8787 and ask “How do I add a Worker?” Mock mode is the default. It returns excerpts from the same catalog used for live inference.
+
+```sh
+npm test
+npm run typecheck
+npm run build
+npm run smoke
+```
+
+Run the smoke check with the mock dev server running. Pass a different origin to smoke if you changed the port. The dev terminal emits JSON lines for chat completion and failures, including the model, duration and any upstream HTTP status. Requests and responses are excluded from these logs.
+
+## Choose a model and provider
+
+| Setting | Local flag | Default |
+| --- | --- | --- |
+| `LLM_PROVIDER` | `--provider` | `mock`. Also accepts `openrouter`, `fastrouter`, or `compatible`. |
+| `LLM_MODEL` | `--model` | `openai/gpt-oss-20b` |
+| `LLM_BASE_URL` | `--base-url` | OpenRouter `https://openrouter.ai/api/v1` or FastRouter.ai `https://api.fastrouter.ai/api/v1`. Required for `compatible`. |
+| `LLM_ZDR` | `--zdr` | `true`. Use `false` only if you intentionally allow the app to omit the routing constraint. |
+| `LLM_API_KEY` | | Server-side secret. Set it in a local, ignored `.dev.vars` file. |
+
+Flags override environment variables for local startup. The base URL excludes `/chat/completions`. Strict mode requires the documented OpenRouter or FastRouter.ai base URL and a plain model ID. FastRouter also accepts the explicit :zdr suffix. A custom OpenAI-compatible endpoint can manage privacy separately with `--provider compatible --base-url <https-url> --zdr false`.
+
+Set `LLM_API_KEY` in the ignored `.dev.vars` file using the key for the provider you select. Change the secret when you switch providers. Then run one of the following.
+
+```sh
+npm run dev -- --provider openrouter --model openai/gpt-oss-20b
+npm run dev -- --provider openrouter --model deepseek/deepseek-v4.1-flash-1017
+npm run dev -- --provider fastrouter --model deepseek/deepseek-v4.1-flash
+```
+
+Use GPT-OSS 20B as the cheap baseline and try DeepSeek V4.1 Flash for more involved questions. Actual price and strict-route availability depend on the selected upstream. [OpenRouter GPT-OSS 20B](https://openrouter.ai/openai/gpt-oss-20b) · [OpenRouter DeepSeek V4.1 Flash 1017](https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017)
+
+## Zero data retention
+
+1. **FastRouter.ai.** Create a dedicated key with **Content Logging** disabled. Use the official FastRouter.ai URL and leave `LLM_ZDR=true`. The app appends `:zdr` to the model ID. Keep response caching and retention-prone plugins off for this key or route. Check that requests succeed and Activity Log shows no request or response content. [FastRouter ZDR and logging](https://fastrouter.ai/blog/posts/your-router-keeps-helping-by-sending-sensitive-prompts-to-the-wrong-provider) · [Activity Log](https://docs.fastrouter.ai/explore-features/quickstart)
+2. **OpenRouter.** Create a dedicated key with a small credit cap. In account Privacy settings or the key’s guardrail, enable ZDR for the model group and choose **ZDR only** wherever Safety Retention is offered. Turn off opt-in prompt logging. Leave `LLM_ZDR=true` so the request adds `provider.zdr: true` and `provider.data_collection: "deny"`. If there is no eligible endpoint, select a different model or use mock mode. [OpenRouter ZDR](https://openrouter.ai/docs/guides/features/zdr)
+3. **App storage.** Router ZDR governs inference routing. Chat history is stored by this app for up to 24 hours of inactivity. Clear chat deletes the stored conversation. Keep confidential account data out of this prototype.
+
+## Private deployment
+
+The target is `assistant.labs.merchantinfra.dev`. Create a hostname-wide Access policy allowing the intended email addresses before attaching the domain. The Worker disables the default and preview URLs. Set `LABS_CUSTOM_DOMAIN` and your provider, model and ZDR settings in the environment used by `cf deploy`. Authenticate with the intended Cloudflare account. For live inference, deploy with `npm run cf -- deploy --secrets-file .dev.vars` from an ignored file containing only `LLM_API_KEY`, or set the secret through the Cloudflare dashboard. First deploy with mock mode and verify that signed-out requests to the UI and API go to Access. Enable live inference after that check. [Access for Workers](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) · [Worker Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
