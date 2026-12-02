@@ -74,6 +74,8 @@ npm run dev -- --provider workers-ai --zdr false
 npm run dev -- --provider workers-ai --zdr false --ai-gateway-id my-lab-gateway
 ```
 
+Use an existing named gateway. If you set the reserved ID `default`, Cloudflare can create that gateway on the first authenticated inference request. [AI Gateway binding options](https://developers.cloudflare.com/ai-gateway/usage/worker-binding-methods/#gateway-options)
+
 Use `--model` to choose a native `@cf/…` text-generation model that accepts chat messages and returns text in the non-streaming `response` field. Ask “How do I add a Worker?” and then “And what about that?” in the same chat. Check that the replies cite the Add a Worker runbook and that its source link opens. [Default Scout model](https://developers.cloudflare.com/workers-ai/models/llama-4-scout-17b-16e-instruct/)
 
 Workers AI has a shared daily allocation of 10,000 Neurons. Inference above that allocation requires Workers Paid, and some models have separate billing requirements. Requests are subject to model rate limits. [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) · [Workers AI limits](https://developers.cloudflare.com/workers-ai/platform/limits/)
