@@ -21,7 +21,7 @@ button, textarea { font: inherit; }
 button, .button { cursor: pointer; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid #a64d26; outline-offset: 4px; }
-.site-header :focus-visible, .hero :focus-visible, .doc-header :focus-visible { outline-color: var(--clay); }
+.site-header :focus-visible, .hero :focus-visible, .doc-header :focus-visible, .chat-header :focus-visible { outline-color: var(--clay); }
 .symbols { position: absolute; width: 0; height: 0; overflow: hidden; }
 .icon { width: 1.2em; height: 1.2em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .wrap { width: min(calc(100% - 3rem), 70rem); margin-inline: auto; }
@@ -49,9 +49,8 @@ h1 { font-size: clamp(2.8rem, 5.7vw, 5.1rem); text-wrap: balance; }
 .button:hover { background: #edbea1; }
 .text-action { min-height: 44px; font-size: .93rem; color: var(--paper); text-decoration: underline; text-decoration-color: var(--line); }
 .text-action:hover { text-decoration-color: var(--clay); }
-.network-figure { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #252922; }
-.network-figure figcaption { display: flex; justify-content: space-between; align-items: center; gap: .5rem; border-bottom: 1px solid var(--line); padding: .15rem 1rem; font: .78rem/1.4 var(--mono); color: var(--muted); }
-.network-figure figcaption a { display: inline-flex; align-items: center; min-height: 42px; gap: .3rem; text-decoration: none; color: var(--sage); }
+.network-figure figcaption { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font: .78rem/1.4 var(--mono); color: var(--muted); }
+.network-figure figcaption a { display: inline-flex; align-items: center; min-height: 44px; gap: .3rem; text-decoration: none; color: var(--sage); }
 .network-figure figcaption a:hover { text-decoration: underline; }
 .network-path { display: grid; grid-template-columns: repeat(3, 1fr); list-style: none; padding: 2.65rem .65rem 2.25rem; background-image: radial-gradient(#454a3f .8px, transparent 1px); background-size: 14px 14px; }
 .network-path li { position: relative; display: grid; justify-items: center; align-content: start; gap: 1rem; text-align: center; font: .77rem/1.4 var(--mono); color: var(--sage); }
@@ -61,12 +60,12 @@ h1 { font-size: clamp(2.8rem, 5.7vw, 5.1rem); text-wrap: balance; }
 .node.tunnel { background: var(--sage); border-color: var(--sage); color: var(--ink); box-shadow: 0 0 0 5px #dce1cc15; }
 .catalog { padding-block: clamp(2.25rem, 4.2vw, 3.5rem) 4.5rem; }
 .catalog h2 { font-size: clamp(2rem, 3.5vw, 2.9rem); }
-.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 1.35rem; padding: 0; list-style: none; }
-.card { height: 100%; display: flex; flex-direction: column; align-items: flex-start; padding: clamp(1.2rem, 2.2vw, 1.75rem); border: 1px solid var(--soft-line); border-radius: 10px; text-decoration: none; background: var(--surface); }
-.card:hover { border-color: var(--line); }
-.card:hover .card-action { text-decoration: underline; }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1.5rem, 3vw, 2.75rem); margin-top: 1.35rem; padding: 0; list-style: none; }
+.card { height: 100%; display: flex; flex-direction: column; align-items: flex-start; padding-block: 1.25rem; border-top: 1px solid var(--soft-line); text-decoration: none; }
+.card:is(:hover, :focus-visible) { border-color: var(--line); }
+.card:is(:hover, :focus-visible) .card-action { text-decoration: underline; }
 .card-meta { font: .82rem/1.4 var(--mono); color: var(--line); }
-.card-icon { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; color: var(--ink); background: var(--sage); border-radius: 6px; }
+.card-icon { display: inline-flex; color: var(--line); }
 .card-icon .icon { width: 1.3rem; height: 1.3rem; }
 .card h3 { margin-top: 1.35rem; font-size: clamp(1.55rem, 2.4vw, 2rem); }
 .card p { margin-block: .65rem 1.35rem; font-size: .94rem; color: var(--line); }
@@ -111,9 +110,9 @@ dialog { color: var(--ink); background: var(--surface); border: 1px solid var(--
 #chat-scroll { padding: 1.15rem; overflow-y: auto; overscroll-behavior: contain; }
 .chat-intro h3 { font-size: 1.8rem; }
 .chat-intro p { margin-block: .55rem 1rem; color: var(--line); font-size: .95rem; }
-.examples { display: grid; gap: .45rem; }
-.examples button { min-height: 44px; padding: .55rem .75rem; text-align: left; background: var(--paper); color: var(--ink); border: 1px solid var(--soft-line); border-radius: 6px; font-size: .9rem; }
-.examples button:hover { background: var(--sage); }
+.examples { display: grid; }
+.examples button { min-height: 44px; padding: .5rem 0; text-align: left; background: transparent; color: var(--ink); border: 0; font-size: .9rem; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: .22em; }
+.examples button:is(:hover, :focus-visible) { text-decoration-thickness: 2px; }
 #chat-scroll:has(#turns:not(:empty)) .chat-intro { display: none; }
 #turns { display: grid; gap: 1.15rem; }
 .turn { min-width: 0; font-size: .94rem; }
@@ -141,7 +140,7 @@ button:disabled { opacity: .6; cursor: default; }
   .hero-inner { grid-template-columns: 1fr; gap: 1.5rem; }
   .hero-copy > p { max-width: 55ch; }
   .network-path { padding-block: 1.5rem; }
-  .cards { grid-template-columns: 1fr; }
+  .cards { grid-template-columns: 1fr; gap: 0; }
   .card h3 { margin-top: .85rem; }
   .card p { margin-bottom: 1rem; }
   .doc-grid { grid-template-columns: 1fr; gap: 2rem; }
@@ -158,6 +157,20 @@ button:disabled { opacity: .6; cursor: default; }
   .footer-inner { padding-bottom: 5rem; }
   #chat-launcher { right: max(.75rem, env(safe-area-inset-right)); bottom: max(.75rem, env(safe-area-inset-bottom)); }
   #chat-dialog { inset: auto max(.5rem, env(safe-area-inset-right)) max(.5rem, env(safe-area-inset-bottom)) max(.5rem, env(safe-area-inset-left)); width: auto; height: min(36rem, 82dvh); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card { transition: border-color 140ms ease-out; }
+  .card-action .icon { transition: transform 140ms ease-out; }
+  .card:is(:hover, :focus-visible) .card-action .icon { transform: translateX(3px); }
+  .button, #chat-launcher { transition: background-color 140ms ease-out; }
+  #chat-dialog[open] { animation: chat-enter 150ms ease-out; }
+  #chat-dialog[open]::backdrop { animation: backdrop-enter 150ms ease-out; }
+}
+@keyframes chat-enter {
+  from { opacity: 0; transform: translateY(4px); }
+}
+@keyframes backdrop-enter {
+  from { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0s !important; transition-duration: 0s !important; }
