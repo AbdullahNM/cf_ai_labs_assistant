@@ -1,3 +1,7 @@
+import addWorker from '../knowledge/add-worker.md?raw';
+import gettingStarted from '../knowledge/getting-started.md?raw';
+import gossip from '../knowledge/gossip.md?raw';
+import privateAccess from '../knowledge/private-access.md?raw';
 import css from './site.css?raw';
 import chatScript from './chat.js?raw';
 import tourScript from './tour.js?raw';
@@ -6,10 +10,6 @@ import { conceptPath, renderMarkdown } from './markup.ts';
 import { DurableObject } from 'cloudflare:workers';
 import { answerQuestion, parseCatalog, readCatalog, type Source } from './catalog.ts';
 import { ModelError, type Message, type ModelEnv } from './model.ts';
-import addWorker from '../knowledge/add-worker.md?raw';
-import gettingStarted from '../knowledge/getting-started.md?raw';
-import gossip from '../knowledge/gossip.md?raw';
-import privateAccess from '../knowledge/private-access.md?raw';
 
 type Turn = { role: 'user' | 'assistant'; content: string; sources?: Source[] };
 type Env = ModelEnv & {
