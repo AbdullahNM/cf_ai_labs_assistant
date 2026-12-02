@@ -1,6 +1,6 @@
 # Cloudflare Labs Assistant
 
-Ask questions about a sample lab inventory and get source links or steps for adding a Worker. The [OKF v0.3 bundle](knowledge/index.md) is the catalog and runbook source. A Worker coordinates retrieval and inference. A Durable Object keeps the last six exchanges for each browser session.
+Browse sample lab documentation at `/`, start with the guide at `/guide`, or ask the catalog-backed assistant at `/assistant`. The [OKF v0.3 bundle](knowledge/index.md) is the catalog and runbook source. A Worker searches and reads the catalog through local read-only tools, calls the selected model, and renders the reply as Markdown. A Durable Object keeps the last six exchanges for each browser session.
 
 ## Run locally
 
@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:8787 and ask “How do I add a Worker?” Mock mode is the default. It returns excerpts from the same catalog used for live inference.
+Open http://127.0.0.1:8787, choose Assistant, and ask “How do I add a Worker?” Mock mode is the default. It returns excerpts from the same catalog used for live inference.
 
 ```sh
 npm test

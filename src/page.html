@@ -4,124 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Cloudflare Labs Assistant</title>
-  <style>
-    :root { color-scheme: light; font: 16px/1.55 system-ui, sans-serif; color: #192b28; background: #f3f5f0; }
-    body { margin: 0; }
-    main { max-width: 43rem; margin: 0 auto; padding: clamp(1rem, 6vw, 4rem) 1rem; }
-    header { border-top: 4px solid #22664e; padding-top: 1rem; }
-    h1 { margin: 0; font-weight: 680; font-size: clamp(1.8rem, 6vw, 2.7rem); line-height: 1.12; letter-spacing: -.035em; }
-    a { color: #17583f; text-underline-offset: .16em; }
-    #turns { display: grid; gap: .75rem; margin: 1.25rem 0; }
-    article { border: 1px solid #c9d3cc; border-radius: .4rem; background: white; padding: .85rem 1rem; overflow-wrap: anywhere; }
-    article[data-role="user"] { background: #e4eee7; }
-    article p { margin: .3rem 0; white-space: pre-wrap; }
-    article ul { padding-left: 1.15rem; margin: .55rem 0 0; }
-    textarea, button { font: inherit; }
-    textarea { box-sizing: border-box; width: 100%; min-height: 5rem; margin: .25rem 0 .5rem; border: 1px solid #62796d; border-radius: .4rem; padding: .65rem; resize: vertical; }
-    label, strong { font-weight: 650; }
-    .actions { display: flex; gap: .65rem; flex-wrap: wrap; }
-    button { min-height: 44px; padding: .45rem .9rem; border: 1px solid #22664e; border-radius: .35rem; color: white; background: #22664e; cursor: pointer; }
-    button[type="button"] { color: #17583f; background: transparent; }
-    button:disabled { opacity: .55; cursor: wait; }
-    :focus-visible { outline: 3px solid #855016; outline-offset: 2px; }
-    #status { min-height: 1.55em; }
-  </style>
+  <title>{{title}}</title>
+  <link rel="stylesheet" href="/site.css">
 </head>
 <body>
-<main>
-  <header>
-    <h1>Cloudflare Labs Assistant</h1>
-    <p>Ask what’s in the <a href="/knowledge/index.md">sample catalog</a> or how to add a Worker lab.</p>
-  </header>
-  <div id="turns" role="log" aria-label="Conversation"></div>
-  <form>
-    <label for="question">Your question</label>
-    <textarea id="question" maxlength="1500" required placeholder="Which labs require sign-in?"></textarea>
-    <div class="actions">
-      <button type="submit" disabled>Ask</button>
-      <button type="button" disabled>Clear chat</button>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap topbar">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span> Merchant Infra Labs</a>
+      <nav aria-label="Main navigation">{{nav}}</nav>
     </div>
-  </form>
-  <p id="status" role="status"></p>
-</main>
-<script>
-  const form = document.querySelector('form');
-  const question = document.querySelector('#question');
-  const status = document.querySelector('#status');
-  const turns = document.querySelector('#turns');
-  const buttons = form.querySelectorAll('button');
-
-  function addTurn(turn) {
-    const article = document.createElement('article');
-    article.dataset.role = turn.role;
-    const label = document.createElement('strong');
-    label.textContent = turn.role === 'user' ? 'You' : 'Labs Assistant';
-    const body = document.createElement('p');
-    body.textContent = turn.content;
-    article.append(label, body);
-    if (turn.sources?.length) {
-      const list = document.createElement('ul');
-      for (const source of turn.sources) {
-        const item = document.createElement('li');
-        const link = document.createElement('a');
-        link.href = source.url;
-        link.textContent = source.title;
-        item.append(link);
-        list.append(item);
-      }
-      article.append(list);
-    }
-    turns.append(article);
-  }
-
-  async function request(options) {
-    const response = await fetch('/api/chat', options);
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Request failed.');
-    return result;
-  }
-
-  async function run(action, label) {
-    for (const button of buttons) button.disabled = true;
-    status.textContent = label;
-    try {
-      await action();
-      status.textContent = '';
-    } catch (error) {
-      status.textContent = error.message;
-    } finally {
-      for (const button of buttons) button.disabled = false;
-    }
-  }
-
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    const message = question.value.trim();
-    if (!message) return;
-    void run(async () => {
-      const { assistant } = await request({
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message }),
-      });
-      addTurn({ role: 'user', content: message });
-      addTurn(assistant);
-      if (question.value.trim() === message) question.value = '';
-      question.focus();
-    }, 'Looking up the catalog…');
-  });
-
-  buttons[1].addEventListener('click', () => {
-    void run(async () => {
-      await request({ method: 'DELETE' });
-      turns.replaceChildren();
-      question.focus();
-    }, 'Clearing the conversation…');
-  });
-
-  void run(async () => {
-    const history = await request();
-    history.turns.forEach(addTurn);
-  }, 'Loading the conversation…');
-</script>
+  </header>
+  <main id="main" class="wrap" tabindex="-1">{{main}}</main>
+  <footer class="site-footer wrap"><a href="/knowledge/index.md">Raw OKF index</a></footer>
+  {{script}}
 </body>
 </html>
