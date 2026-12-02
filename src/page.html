@@ -33,12 +33,12 @@
     <div id="chat-scroll">
       <div class="chat-intro"><h3>What are you working on?</h3><p>Ask about a sample lab or get help following a runbook.</p>
         <div class="examples"><button type="button" data-example>Which labs require sign-in?</button><button type="button" data-example>How do I add a Worker?</button></div>
-        {{privateDnsLink}}
       </div>
       <div id="turns" role="log" aria-label="Conversation"></div>
     </div>
     <form id="chat-form"><label for="question">Your question</label><textarea id="question" rows="2" maxlength="1500" required placeholder="Ask about a lab…"></textarea>
       <div class="composer-actions"><button type="button" data-clear>Clear chat</button><button class="button" type="submit">Ask <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></button></div>
+      {{privateDnsLink}}
       <p id="status" role="status"></p>
     </form>
   </dialog>

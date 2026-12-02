@@ -1,12 +1,12 @@
 import css from './site.css?raw';
 import chatScript from './chat.js?raw';
 import tourScript from './tour.js?raw';
+import { getPrivateDnsConfig, handlePrivateDns, isPrivateDnsOwner, type PrivateDnsEnv } from './private-dns.ts';
 import { catalogPage, documentPage, privateDnsPage } from './site.ts';
 import { conceptPath, renderMarkdown } from './markup.ts';
 import { DurableObject } from 'cloudflare:workers';
 import { answerQuestion, parseCatalog, readCatalog, type Source } from './catalog.ts';
 import { ModelError, type Message, type ModelEnv } from './model.ts';
-import { getPrivateDnsConfig, handlePrivateDns, isPrivateDnsOwner, type PrivateDnsEnv } from './private-dns.ts';
 
 type Turn = { role: 'user' | 'assistant'; content: string; sources?: Source[] };
 type Env = ModelEnv & PrivateDnsEnv & {

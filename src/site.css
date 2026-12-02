@@ -92,6 +92,7 @@ h1 { font-size: clamp(2.8rem, 5.7vw, 5.1rem); text-wrap: balance; }
 .private-dns table { border-collapse: collapse; text-align: left; }
 .private-dns caption { text-align: left; padding-block: .5rem; }
 .private-dns td, .private-dns th { border-bottom: 1px solid var(--line); padding: .55rem .85rem .55rem 0; vertical-align: top; }
+.private-dns-link { margin-block-start: .65rem; font-size: .9rem; }
 .doc-aside { position: sticky; top: 1.5rem; display: grid; border-top: 2px solid var(--line); }
 .contents { padding-block: 1rem; border-bottom: 1px solid var(--soft-line); }
 .contents h2 { font-size: .95rem; }

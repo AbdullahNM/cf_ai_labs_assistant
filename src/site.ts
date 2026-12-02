@@ -16,7 +16,7 @@ function layout(title: string, active: string, main: string, openAssistant = fal
   const slots: Record<string, string> = {
     title: escapeHtml(title + ' | Merchant Infra Labs'),
     bodyAttributes: openAssistant ? ' data-open-assistant' : '',
-    privateDnsLink: showPrivateDns ? '<p><a href="/private/dns">View live DNS records</a></p>' : '',
+    privateDnsLink: showPrivateDns ? '<p class="private-dns-link"><a href="/private/dns">View live DNS records</a></p>' : '',
     nav, main,
   };
   return shell.replace(/\{\{(title|bodyAttributes|nav|main|privateDnsLink)\}\}/g, (_, key) => slots[key]);

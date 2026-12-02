@@ -74,11 +74,7 @@ Use GPT-OSS 20B as the cheap baseline and try DeepSeek V4.1 Flash for more invol
 
 This repository includes everything needed for a local demo with synthetic lab data. The hosted lab instance is intended for approved users through Cloudflare Access.
 
-## Private deployment
-
-The target is `assistant.labs.merchantinfra.dev`. Create a hostname-wide Access policy allowing the intended email addresses before attaching the domain. The Worker disables the default and preview URLs. Set `LABS_CUSTOM_DOMAIN` and your provider, model and ZDR settings in the environment used by `cf deploy`. Authenticate with the intended Cloudflare account. For live inference, deploy with `npm run cf -- deploy --secrets-file .dev.vars` from an ignored file containing only `LLM_API_KEY`, or set the secret through the Cloudflare dashboard. First deploy with mock mode and verify that signed-out requests to the UI and API go to Access. Enable live inference after that check. [Access for Workers](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) · [Worker Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
-
-### Optional owner DNS view
+## Optional owner DNS view
 
 The owner can open **View live DNS records** from Lab Assistant and load up to 25 records from one configured zone. The view shows names, types, and proxy status. The Worker verifies the Access application assertion against the team's signing keys and checks the configured owner email on every request to this page. DNS results and upstream errors stay out of chat, external inference, session storage, and Worker application logs. Cloudflare Access can still record portal activity. [Validate Access JWTs](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) · [MCP server portals](https://developers.cloudflare.com/cloudflare-one/access-controls/ai-controls/mcp-portals/)
 
@@ -94,6 +90,10 @@ Use a dedicated portal with Code Mode disabled and the direct Cloudflare API MCP
 | `LABS_MCP_OWNER_EMAIL` | Owner email as it appears in the assistant's Access assertion. |
 | `LABS_MCP_CLIENT_ID`, `LABS_MCP_CLIENT_SECRET` | Portal Access service-token credentials. Set as Worker secrets. |
 
-Use the same `cf deploy` configuration described above. A local, ignored secrets file passed to `--secrets-file` may also include the two portal credentials for this deployment. Keep the Zone DNS Read API token on the portal only. Omit `LABS_MCP_PORTAL_URL` to disable the view. The local mock demo needs no portal or Access credentials.
+Use these settings with the [private deployment](#private-deployment) configuration. The ignored secrets file passed to `--secrets-file` can contain the two portal credentials. Keep the Zone DNS Read API token on the portal only. Omit `LABS_MCP_PORTAL_URL` to disable the view. The local mock demo needs no portal or Access credentials.
 
 Before relying on the live view, verify that signed-out users are blocked by Access, other authenticated users cannot open `/private/dns`, and the owner can load the expected records. Verify that the portal's namespaced tool is visible with the dedicated service token and that the portal denies unrelated tools. This repository tests the app with synthetic assertions and portal responses.
+
+## Private deployment
+
+The target is `assistant.labs.merchantinfra.dev`. Create a hostname-wide Access policy allowing the intended email addresses before attaching the domain. The Worker disables the default and preview URLs. Set `LABS_CUSTOM_DOMAIN` and your provider, model and ZDR settings in the environment used by `cf deploy`. Authenticate with the intended Cloudflare account. For live inference, deploy with `npm run cf -- deploy --secrets-file .dev.vars` from an ignored file containing only `LLM_API_KEY`, or set the secret through the Cloudflare dashboard. First deploy with mock mode and verify that signed-out requests to the UI and API go to Access. Enable live inference after that check. [Access for Workers](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) · [Worker Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
